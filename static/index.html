@@ -62,13 +62,20 @@
         <div class="preview" id="clothPreview" hidden><img alt="服裝參考照"><button class="icon" title="移除服裝" aria-label="移除服裝"><i data-i="close"></i></button><button class="replace">更換服裝</button></div>
         <input type="file" id="clothFile" hidden accept="image/jpeg,image/png,image/webp">
       </div>
+      <div class="step"><b>4</b><label for="scene">場景選擇</label><small class="right" id="sceneHint" aria-live="polite"></small></div>
+      <div class="pick"><i data-i="location"></i><select id="scene" aria-describedby="sceneHint" autocomplete="off">
+        <option value="original" selected>保留原照場景</option>
+        <option value="free">不指定場景</option>
+        <option value="custom">自訂場景</option>
+      </select><i data-i="down"></i></div>
+      <textarea id="customScene" rows="2" maxlength="500" placeholder="例：海邊木屋的露台，夕陽從右側照入" aria-label="自訂場景描述" hidden></textarea>
       <details id="advanced">
         <summary><i data-i="tune"></i>提示詞與進階設定<i data-i="down" class="right"></i></summary>
         <label class="check"><input type="checkbox" checked id="useRef">附上姿勢照片作為動作參考</label>
         <label class="check"><input type="checkbox" checked id="preserve">保留原場景、構圖與光線</label>
         <label class="field">補充要求<textarea id="extra" rows="2" placeholder="選填，例如保留原照的耳環"></textarea></label>
         <label class="field">完整提示詞<textarea id="prompt" rows="8" spellcheck="false"></textarea></label>
-        <small>可直接編輯，變更姿勢或服裝等選項後會重新組合。</small>
+        <small>可直接編輯，變更姿勢、服裝或場景後會重新組合。</small>
       </details>
       <button id="generate" class="primary"><i data-i="sparkle"></i>生成照片</button>
       <div class="pair"><button id="copy"><i data-i="copy"></i>複製提示詞</button><button id="bundle"><i data-i="download"></i>下載素材包</button></div>
@@ -155,6 +162,7 @@
   <div class="dialogHead"><h2>確認生成照片</h2><button class="icon close right" aria-label="關閉"><i data-i="close"></i></button></div>
   <div class="pad">
     <div class="compare" id="uploads"></div>
+    <p id="confirmScene"></p>
     <p>上列照片與提示詞將送往 Krea。照片會上傳至你的 Krea 私人檔案，生成會使用 API 額度。請只使用有權編輯的成年人照片。</p>
     <small>FLUX 3.1 Image · 1 MP · 沿用原照比例。人物與背景的還原程度依模型而異。</small>
   </div>

@@ -1,4 +1,5 @@
 import {$,api,el,img,toast,copy,saveBlob,fileInput,validatePhoto} from "./ui.js";
+import {sceneGroups} from "./scenes.js";
 
 // 保留原照固定排第一，自訂文字與參考照固定排最後，任何分類下都看得到。
 const KEEP=["保留原照服裝","Keep the original outfit, including details and accessories."];
@@ -91,6 +92,26 @@ function figure(url,label){
 export function studio(photo){
   const state={key:"",hasKey:false};
   const media={},wear=$("wear"),catSel=$("wearCat"),age=$("wear18");
+  const scene=$("scene"),customScene=$("customScene"),preserve=$("preserve");
+  for(const [group,items] of sceneGroups){
+    const section=el("optgroup");section.label=group;
+    for(const [id,name,hint,prompt] of items){
+      const option=new Option(name,id);
+      option.dataset.hint=hint;option.dataset.prompt=prompt;
+      section.append(option);
+    }
+    scene.append(section);
+  }
+  function selectScene(id){
+    scene.value=id;
+    preserve.checked=id==="original";
+    customScene.hidden=id!=="custom";
+    $("sceneHint").textContent=scene.selectedOptions[0].dataset.hint||
+      (preserve.checked?"沿用構圖與光線":id==="free"?"由模型決定":"可輸入地點與光線");
+  }
+  selectScene("original");
+  scene.onchange=()=>{selectScene(scene.value);compose()};
+  preserve.oninput=()=>{selectScene(preserve.checked?"original":"free");compose()};
   let pose=null,result=null,task=null;
   catSel.add(new Option("全部分類","all"));
   outfitCats.forEach(c=>catSel.add(new Option(c.name,c.id)));
@@ -134,7 +155,12 @@ export function studio(photo){
     if(!pose){$("prompt").value="";return}
     const use=$("useRef").checked;
     const lines=["Edit image 1 into one natural photograph of the same adult subject. Preserve facial identity, age, hairstyle, skin tone and body proportions."];
-    if($("preserve").checked)lines.push("Keep the exact setting of image 1, including background objects, lighting, shadows, viewpoint, framing and aspect ratio. Change only the pose and requested outfit. Adapt any necessary support to existing furniture when possible.");
+    const setting=scene.value==="custom"?customScene.value.trim():scene.selectedOptions[0].dataset.prompt;
+    if(scene.value==="original")lines.push("Keep the exact setting of image 1, including background objects, lighting, shadows, viewpoint, framing and aspect ratio. Change only the pose and requested outfit. Adapt any necessary support to existing furniture when possible.");
+    else if(setting){
+      lines.push("Replace the setting of image 1 with the following scene: "+setting);
+      lines.push("Keep the original aspect ratio. Match the subject's lighting, perspective and contact shadows to the new scene. Use suitable surfaces or furniture there to support the requested pose.");
+    }
     if(use)lines.push("Use image 2 only for the pose and gesture. Do not copy the reference person's identity, outfit, or setting.");
     lines.push("Target pose: "+pose.prompt);
     if(wear.value===KEEP[1])lines.push(wear.value);
@@ -146,11 +172,12 @@ export function studio(photo){
     $("prompt").value=lines.join("\n");
   }
   state.select=p=>{pose=p;compose()};
-  for(const id of ["custom","extra","useRef","preserve"])$(id).oninput=compose;
+  for(const id of ["custom","customScene","extra","useRef"])$(id).oninput=compose;
   $("reset").onclick=()=>{
     file("target",null);file("cloth",null);
     fill("all",KEEP[1]);catSel.value="all";store.del(LS_CAT);store.del(LS_WEAR);syncAge();
-    $("custom").value=$("extra").value="";$("useRef").checked=$("preserve").checked=true;
+    $("custom").value=$("extra").value=customScene.value="";$("useRef").checked=true;
+    selectScene("original");
     compose();$("advanced").open=false;toast("已重設生圖選項");
   };
   $("mobile").onclick=()=>$("studio").scrollIntoView({behavior:"smooth"});
@@ -171,7 +198,7 @@ export function studio(photo){
     $("try").disabled=true;
     try{await useExample()}finally{$("try").disabled=false}
     $("result").close();selectOutfit("dress",BLUE_DRESS);
-    $("useRef").checked=$("preserve").checked=true;$("extra").value="";
+    selectScene("original");$("useRef").checked=true;$("extra").value="";
     if(!state.example())toast("圖庫已移除此範例姿勢，請另選參考圖。");
     compose();$("studio").scrollIntoView({behavior:"smooth",block:"nearest"});
   };
@@ -180,6 +207,9 @@ export function studio(photo){
     if(!pose)throw Error("請先在圖庫選擇姿勢。");
     if(requireTarget&&!media.target)throw Error("請先上傳人物原照，或按「試用範例」。");
     if(wear.value==="custom"&&!$("custom").value.trim())throw Error("請先填寫服裝描述。");
+    if(scene.value==="custom"&&!customScene.value.trim()){
+      customScene.focus();throw Error("請先填寫自訂場景描述。");
+    }
     if(requireTarget&&wear.value==="cloth"&&!media.cloth)throw Error("請提供服裝參考照。");
     if(!$("prompt").value.trim())throw Error("提示詞不可留空。");
   }
@@ -203,6 +233,7 @@ export function studio(photo){
     const items=[figure(media.target.url,"原照")];
     if($("useRef").checked)items.push(figure(photo(pose),"姿勢"));
     if(wear.value==="cloth")items.push(figure(media.cloth.url,"服裝"));
+    $("confirmScene").textContent="場景選擇　"+scene.selectedOptions[0].textContent;
     $("uploads").replaceChildren(...items);$("confirmGen").showModal();
   };
   function showResult(){
@@ -221,7 +252,7 @@ export function studio(photo){
       if(!resume){
         const data=payload();data.append("consent","yes");
         const snapshot={original:media.target.file,reference:$("useRef").checked?photo(pose):null,
-          label:pose.name+" · "+wear.selectedOptions[0].textContent};
+          label:pose.name+" · "+wear.selectedOptions[0].textContent+" · "+scene.selectedOptions[0].textContent};
         progress("上傳至 Krea，請保留此分頁…");task=null;
         const {job}=await api("generate",data,"POST",headers());
         task={job,...snapshot};

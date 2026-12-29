@@ -1,5 +1,6 @@
 export const $ = id => document.getElementById(id);
 const paths = {
+  location:"M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
   grid:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   heart:"M20.6 5.6a5.1 5.1 0 0 0-7.2 0L12 7l-1.4-1.4a5.1 5.1 0 1 0-7.2 7.2L12 21l8.6-8.2a5.1 5.1 0 0 0 0-7.2Z",
   compare:"M9 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4m6 0h4a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-4M12 2v20M3 16l4-4 2 2m6 0 3-3 3 3",

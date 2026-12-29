@@ -126,7 +126,8 @@ aside{position:sticky;top:18px;border-radius:17px;border:1px solid var(--line);b
 .pick select{height:43px;padding:0 36px 0 40px;appearance:none}
 .pick+.pick{margin-top:8px}
 .age{margin-left:4px;padding:3px 6px;border-radius:999px;font-size:11px;font-weight:700;line-height:1;color:#fff;background:#b3464d}
-#clothBlock,#custom{margin-top:10px}
+#clothBlock,#custom,#customScene{margin-top:10px}
+#sceneHint{font-weight:400;min-width:0;text-align:right;color:var(--green)}
 details{margin:16px 0 14px;border-top:1px solid #eeefeb;padding-top:10px}
 details[open]{padding-bottom:10px}
 summary{font-size:13px;color:#59645e;cursor:pointer;list-style:none;min-height:32px}
