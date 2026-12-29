@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Posefolio v0.2.0 · 寫真姿勢庫</title>
+<link rel="icon" href="/static/mark.svg">
+<link rel="stylesheet" href="/static/site.css">
+<script type="module" src="/static/app.js"></script>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <a class="brand" href="/"><img alt="" src="/static/mark.svg" width="33" height="33">Posefolio</a>
+    <nav>
+      <button class="current" id="all"><i data-i="grid"></i>姿勢圖庫</button>
+      <button id="favs"><i data-i="heart"></i>我的收藏</button>
+      <button id="example"><i data-i="compare"></i>生成範例</button>
+    </nav>
+    <div class="right tools">
+      <button id="manage" title="資料管理"><i data-i="database"></i><span>資料管理</span></button>
+      <button id="settings" title="設定"><i data-i="settings"></i><span>設定</span></button>
+    </div>
+  </div>
+</header>
+<main>
+  <section class="library">
+    <div class="heading">
+      <h1 id="heading">姿勢圖庫</h1><b id="count"></b>
+      <div class="search right"><i data-i="search"></i><input id="query" type="search" placeholder="搜尋姿勢、標籤…" aria-label="搜尋姿勢與標籤"></div>
+      <button class="primary" id="add"><i data-i="plus"></i>新增姿勢</button>
+    </div>
+    <div class="filters">
+      <div id="chips"></div>
+      <label class="sort right" title="排序"><i data-i="sort"></i><select id="sort" aria-label="排序">
+        <option value="recent">最新加入</option><option value="oldest">最早加入</option><option value="name">依名稱</option>
+      </select></label>
+    </div>
+    <div id="styleFilters" role="group" aria-label="姿勢細分類" hidden></div>
+    <div id="cards"></div>
+    <button id="more" hidden>載入更多</button>
+    <div id="empty" hidden><i data-i="grid"></i><h3></h3><button id="clear">查看全部姿勢</button></div>
+    <p class="footnote"><i data-i="harddrive"></i>本機圖庫<span>·</span>內建照片為 AI 生成示意圖</p>
+  </section>
+  <aside id="studio">
+    <div class="studioHead"><i data-i="sparkle"></i><h2>原景生圖</h2><button class="right icon" id="reset" title="重設生圖選項" aria-label="重設生圖選項"><i data-i="reset"></i></button></div>
+    <div class="studioBody">
+      <div class="step"><b>1</b>人物原照<button class="link right" id="useExample">試用範例</button></div>
+      <button class="drop" id="targetDrop">
+        <i data-i="image"></i><strong>點擊或拖曳人物照片</strong><small>JPG、PNG、WebP · 上限 25 MB</small>
+      </button>
+      <div class="preview" id="targetPreview" hidden><img alt="原始人物與場景"><button class="icon" title="移除原照" aria-label="移除原照"><i data-i="close"></i></button><button class="replace">更換原照</button></div>
+      <input type="file" hidden id="targetFile" accept="image/jpeg,image/png,image/webp">
+      <div class="step"><b>2</b>參考姿勢<button class="link right" id="detail">查看詳情<i data-i="right"></i></button></div>
+      <button class="chosen" id="chosen"></button>
+      <div class="step"><b>3</b><label for="wear">服裝搭配</label><span class="age" id="wear18" hidden>18+</span></div>
+      <div class="pick"><i data-i="grid"></i><select id="wearCat" aria-label="服裝分類"></select><i data-i="down"></i></div>
+      <div class="pick"><i data-i="shirt"></i><select id="wear" aria-label="服裝款式"></select><i data-i="down"></i></div>
+      <textarea id="custom" rows="2" placeholder="例：米白色亞麻西裝外套配直筒長褲" aria-label="自訂服裝" hidden></textarea>
+      <div id="clothBlock" hidden>
+        <button id="clothDrop" class="drop small"><i data-i="upload"></i>上傳服裝參考照</button>
+        <div class="preview" id="clothPreview" hidden><img alt="服裝參考照"><button class="icon" title="移除服裝" aria-label="移除服裝"><i data-i="close"></i></button><button class="replace">更換服裝</button></div>
+        <input type="file" id="clothFile" hidden accept="image/jpeg,image/png,image/webp">
+      </div>
+      <details id="advanced">
+        <summary><i data-i="tune"></i>提示詞與進階設定<i data-i="down" class="right"></i></summary>
+        <label class="check"><input type="checkbox" checked id="useRef">附上姿勢照片作為動作參考</label>
+        <label class="check"><input type="checkbox" checked id="preserve">保留原場景、構圖與光線</label>
+        <label class="field">補充要求<textarea id="extra" rows="2" placeholder="選填，例如保留原照的耳環"></textarea></label>
+        <label class="field">完整提示詞<textarea id="prompt" rows="8" spellcheck="false"></textarea></label>
+        <small>可直接編輯，變更姿勢或服裝等選項後會重新組合。</small>
+      </details>
+      <button id="generate" class="primary"><i data-i="sparkle"></i>生成照片</button>
+      <div class="pair"><button id="copy"><i data-i="copy"></i>複製提示詞</button><button id="bundle"><i data-i="download"></i>下載素材包</button></div>
+      <p class="status" id="progress" role="status" hidden></p>
+      <button id="resume" hidden>重新查詢上次任務</button>
+      <button id="viewResult" hidden>查看上次成品</button>
+      <small class="privacy"><i data-i="lock"></i>確認生成後才會將照片傳送至 Krea</small>
+    </div>
+  </aside>
+</main>
+<button id="mobile" class="primary"><i data-i="sparkle"></i>原景生圖</button>
+
+<dialog id="editor">
+  <div class="dialogHead"><h2 id="editTitle">姿勢詳情</h2><button class="icon right close" aria-label="關閉"><i data-i="close"></i></button></div>
+  <section id="batch">
+    <button class="drop" id="batchDrop"><i data-i="upload"></i><strong>點擊選擇或拖曳多張照片</strong><small>一次可選多張單人照，照片會逐張辨識</small></button>
+    <input type="file" id="batchFile" hidden multiple accept="image/jpeg,image/png,image/webp">
+    <p id="analyzer"></p>
+    <div class="batchline"><strong id="batchStatus"></strong><button class="link right" id="append">＋ 繼續加入</button></div>
+    <div id="queue"></div>
+  </section>
+  <div id="fields">
+    <div>
+      <div class="stage"><div id="photoWrap"><img alt="姿勢參考圖" id="editPhoto"><svg id="skeleton" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg></div></div>
+      <div class="line"><span class="meta" id="source"></span><label class="check right"><input id="bones" type="checkbox">關節疊圖</label></div>
+      <section id="evidence" aria-label="雙模型比對" aria-live="polite" hidden></section>
+      <small id="note"></small>
+      <button type="button" id="reanalyze" class="link" hidden>重新辨識</button>
+    </div>
+    <form id="editForm">
+      <div class="formrow">
+        <label class="field">姿勢名稱<input name="name" maxlength="80" required placeholder="請輸入名稱"></label>
+        <label class="field">分類<select name="category"></select></label>
+      </div>
+      <label class="field">標籤<input name="tags" placeholder="用逗號或空格分隔"></label>
+      <div id="poseTags" role="group" aria-label="動作標籤" hidden></div>
+      <label class="field">中文描述<textarea name="description" rows="4" maxlength="1600" required placeholder="身體方向、手腳、表情與道具"></textarea></label>
+      <label class="field">動作提示詞<textarea name="prompt" rows="5" maxlength="3000" spellcheck="false" required placeholder="建議使用英文，可直接沿用中文描述"></textarea></label>
+      <div class="line"><button type="button" class="link" id="useZh">沿用中文描述</button><button type="button" class="link right" id="copyPose"><i data-i="copy"></i>複製動作</button></div>
+    </form>
+  </div>
+  <div class="dialogFoot">
+    <button id="remove" class="danger"><i data-i="trash"></i>刪除</button>
+    <button id="skip">移除此張</button>
+    <button id="cancel" class="right close">取消</button>
+    <button id="save" class="primary">儲存修改</button>
+  </div>
+</dialog>
+
+<dialog id="prefs" class="compact">
+  <div class="dialogHead"><h2>設定</h2><button class="icon close right" aria-label="關閉"><i data-i="close"></i></button></div>
+  <div class="pad">
+    <div class="line"><h3>照片辨識</h3><small class="right">Posefolio v0.2.0</small></div>
+    <label class="field">辨識方式<select id="mode"><option value="@dual" id="dualMode">雙模型 · Qwen3-VL + RTMPose</option><option value="">RTMPose · 本機關節推估</option><option value="ollama">RTMPose + Ollama · 詳細描述</option></select></label>
+    <label class="field" id="modelRow" hidden>本機 Ollama 視覺模型<input id="model" placeholder="例如 qwen2.5vl:3b"></label>
+    <p id="modelHint"></p>
+    <a id="report" href="/report" target="_blank" rel="noopener" hidden>查看本機辨識測試報告 ↗</a>
+    <hr>
+    <h3>原景生圖</h3>
+    <p>使用 Krea 的 FLUX 3.1 Image 多圖編輯，輸出 1 MP。需有 API 額度。未設定金鑰也能下載素材包、複製提示詞。</p>
+    <label class="field">Krea API 金鑰<input type="password" id="key" autocomplete="off" placeholder="僅在這個分頁暫存"></label>
+    <small id="keyHint"></small>
+  </div>
+  <div class="dialogFoot"><button class="right close">取消</button><button class="primary" id="prefSave">套用設定</button></div>
+</dialog>
+
+<dialog id="data" class="compact">
+  <div class="dialogHead"><h2>資料管理</h2><button class="icon close right" aria-label="關閉"><i data-i="close"></i></button></div>
+  <div class="pad">
+    <h3>備份與還原</h3>
+    <p>圖庫儲存在本機資料夾 data。ZIP 包含全部姿勢、照片、標籤與收藏，請妥善保管。</p>
+    <div class="pair"><a class="button" href="/api/backup" download><i data-i="download"></i>下載備份</a><button id="restore"><i data-i="upload"></i>匯入備份</button></div>
+    <input type="file" id="restoreFile" accept=".zip" hidden>
+    <label class="check"><input type="checkbox" id="overwrite">匯入時以備份更新相同照片的文字與收藏</label>
+    <small id="restoreStatus"></small>
+    <hr>
+    <h3>Krea 2 Turbo 提示詞產生器 V0.5</h3>
+    <p>把目前篩選出的姿勢轉成自訂選項 JSON。在原版工具按「匯入自訂」即可從「體位動作」選用，照片不會寫入 JSON。</p>
+    <button id="legacy"><i data-i="download"></i>匯出姿勢選項</button>
+  </div>
+</dialog>
+
+<dialog id="confirmGen" class="compact">
+  <div class="dialogHead"><h2>確認生成照片</h2><button class="icon close right" aria-label="關閉"><i data-i="close"></i></button></div>
+  <div class="pad">
+    <div class="compare" id="uploads"></div>
+    <p>上列照片與提示詞將送往 Krea。照片會上傳至你的 Krea 私人檔案，生成會使用 API 額度。請只使用有權編輯的成年人照片。</p>
+    <small>FLUX 3.1 Image · 1 MP · 沿用原照比例。人物與背景的還原程度依模型而異。</small>
+  </div>
+  <div class="dialogFoot"><button class="right close">取消</button><button class="primary" id="send">送至 Krea 生成</button></div>
+</dialog>
+
+<dialog id="result">
+  <div class="dialogHead"><h2 id="resultTitle"></h2><button class="icon close right" aria-label="關閉"><i data-i="close"></i></button></div>
+  <div class="pad">
+    <div id="comparison" class="compare"></div>
+    <p id="caption"></p>
+    <div class="line"><button id="try" class="primary">試用這組搭配</button><a id="downloadResult" class="button right" download="Posefolio.png"><i data-i="download"></i>下載照片</a></div>
+  </div>
+</dialog>
+<div id="toast" role="status" popover="manual"></div>
+</body>
+</html>

@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Krea 2 Turbo 提示詞產生器</title>
+<style>
+  :root{--bg:#14141a;--panel:#1d1d26;--line:#2e2e3a;--txt:#e6e6ee;--mut:#8d8da0;--acc:#e8607a;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;font-size:14px}
+  header{display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+  h1{font-size:18px;margin:0}
+  h1 span{color:var(--acc);font-weight:500}
+  .wrap{display:grid;grid-template-columns:minmax(320px,440px) 1fr;gap:20px;padding:20px}
+  @media(max-width:860px){.wrap{grid-template-columns:1fr}}
+  .controls{display:flex;flex-direction:column;gap:14px}
+  fieldset{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:12px 14px;margin:0}
+  fieldset.off .slid{opacity:.45}
+  legend{padding:0 6px;color:var(--acc);font-weight:600}
+  .row{display:grid;grid-template-columns:84px 1fr;align-items:center;gap:8px;margin:6px 0}
+  .row span,.slid span{color:var(--mut)}
+  select,input[type=number]{width:100%;background:#262632;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px}
+  .slid{display:grid;grid-template-columns:84px 1fr 44px;align-items:center;gap:8px;margin:6px 0}
+  .slid b{text-align:right;font-variant-numeric:tabular-nums}
+  .slid b.off{color:var(--mut)}
+  input[type=range]{width:100%;accent-color:var(--acc)}
+  .toggle{display:flex;align-items:center;gap:6px;margin:8px 0;cursor:pointer}
+  .btns{display:flex;flex-wrap:wrap;gap:8px}
+  button{background:#2a2a36;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer;font:inherit}
+  button:hover{border-color:var(--acc)}
+  button.active,button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+  .hint{color:var(--mut);font-size:12px;line-height:1.6;margin-top:8px}
+  #wread{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#c9b3ff;margin-top:6px;line-height:1.6;word-break:break-word}
+  #lockmsg{display:none;color:#f0b35a;font-size:12px;margin-top:4px}
+  .out{position:sticky;top:70px;align-self:start;display:flex;flex-direction:column;gap:10px}
+  textarea{width:100%;min-height:260px;background:#101016;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:10px;font-family:ui-monospace,Consolas,monospace;font-size:13px;line-height:1.55;resize:vertical}
+  .count{color:var(--mut);font-size:12px}
+  #toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--acc);color:#fff;padding:8px 18px;border-radius:20px;opacity:0;transition:.25s;pointer-events:none}
+  #toast.show{opacity:1;transform:translateX(-50%)}
+  .selwrap{display:flex;gap:6px}
+  .selwrap select{flex:1;min-width:0}
+  .addbtn{padding:0 9px;font-size:15px;line-height:1;color:var(--acc)}
+  #cmask{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:20}
+  #cmask.show{display:flex}
+  #cbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;width:min(520px,92vw);max-height:86vh;overflow:auto;padding:18px}
+  #cbox h3{margin:0 0 12px;font-size:16px}
+  #cbox h3 b{color:var(--acc)}
+  #cbox input[type=text],#cbox textarea{width:100%;background:#262632;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:7px;font:inherit;margin:4px 0 10px;min-height:0}
+  #cbox textarea{height:70px;font-family:ui-monospace,Consolas,monospace;font-size:13px}
+  #cbox .lbl{color:var(--mut);font-size:12px}
+  #clist{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+  .citem{display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-bottom:1px dashed var(--line)}
+  .citem div{flex:1;min-width:0}
+  .citem small{display:block;color:var(--mut);font-family:ui-monospace,Consolas,monospace;word-break:break-word}
+  .citem button{padding:3px 9px;font-size:12px}
+  #cexpose{display:none;gap:14px;margin-bottom:6px}
+  .cmsg{color:#f0b35a;font-size:12px;min-height:16px}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Krea 2 Turbo <span>提示詞產生器</span></h1>
+  <div class="btns" style="margin-left:auto">
+    <button id="preset">套用原圖設定</button>
+    <button id="rand">隨機</button>
+    <button id="reset">重設</button>
+    <button id="cexport" title="把所有自訂選項下載成 JSON 備份檔">匯出自訂</button>
+    <button id="cimport" title="從 JSON 備份檔載入自訂選項">匯入自訂</button>
+    <input type="file" id="cfile" accept=".json,application/json" style="display:none">
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="controls">
+
+    <fieldset>
+      <legend>強度預設包</legend>
+      <div class="btns" id="packBtns">
+        <button class="packbtn active" data-pack="none">無</button>
+        <button class="packbtn" data-pack="real">寫實</button>
+        <button class="packbtn" data-pack="gravure">寫真</button>
+        <button class="packbtn" data-pack="artist">繪師風</button>
+      </div>
+      <div class="slid"><span>強度</span><input type="range" id="strength" min="1" max="5" value="3"><b id="sval">3</b></div>
+      <div id="wread"></div>
+      <div class="hint" id="packHint">選一種風格權重組合。強度 3 是平衡點；拉到 5 風格會壓過人物細節，降到 1 只留淡薄的風味。</div>
+    </fieldset>
+
+    <fieldset id="localBox" class="off">
+      <legend>局部加權</legend>
+      <label class="toggle"><input type="checkbox" id="localOn"> 啟用局部加權</label>
+      <div class="slid"><span>臉部</span><input type="range" id="wFace" min="0" max="100" value="50" disabled=""><b class="off">1.18</b></div>
+      <div class="slid"><span>胸部</span><input type="range" id="wBust" min="0" max="100" value="50" disabled=""><b class="off">1.18</b></div>
+      <div class="slid"><span>下體</span><input type="range" id="wPussy" min="0" max="100" value="50" disabled=""><b class="off">1.18</b></div>
+      <div id="lockmsg">目前服裝看不到下體，下體權重不會生效。</div>
+      <div class="hint">
+        50 為中性。左推降到 0.75 弱化、右推到 100 加權至 1.60。
+        臉拉高會更精緻但吃構圖，建議配 135mm；胸與下體拉超過 1.4 容易撐歪比例。
+      </div>
+      <div class="btns" style="margin-top:10px">
+        <button id="localReset">歸中性</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>主體</legend>
+      <label class="row"><span>年齡感</span>
+        <select id="age">
+        </select>
+      </label>
+      <label class="row"><span>風格類型</span>
+        <select id="eth">
+        </select>
+      </label>
+      <label class="row"><span>髮型</span>
+        <select id="hair">
+        </select>
+      </label>
+      <label class="row"><span>髮色</span>
+        <select id="hairc">
+        </select>
+      </label>
+    </fieldset>
+
+    <fieldset>
+      <legend>臉部</legend>
+      <label class="row"><span>妝容</span>
+        <select id="makeup">
+        </select>
+      </label>
+      <label class="row"><span>表情</span>
+        <select id="expr">
+        </select>
+      </label>
+    </fieldset>
+
+    <fieldset>
+      <legend>身材</legend>
+      <div class="slid"><span>身高／腿長</span><input type="range" id="tall" min="0" max="100" value="45"><b>45</b></div>
+      <div class="slid"><span>胸部大小</span><input type="range" id="bust" min="1" max="5" value="2"><b>2</b></div>
+      <div class="slid"><span>腰圍粗細</span><input type="range" id="waist" min="0" max="100" value="78"><b>78</b></div>
+      <div class="slid"><span>臀部飽滿</span><input type="range" id="hip" min="0" max="100" value="45"><b>45</b></div>
+      <div class="slid"><span>肌肉線條</span><input type="range" id="muscle" min="0" max="100" value="25"><b>25</b></div>
+      <label class="row"><span>膚色</span>
+        <select id="skin">
+        </select>
+      </label>
+      <label class="row"><span>乳頭</span>
+        <select id="nipple">
+        </select>
+      </label>
+    </fieldset>
+
+    <fieldset>
+      <legend>姿勢</legend>
+      <label class="row"><span>體位動作</span>
+        <select id="pose">
+        </select>
+      </label>
+      <label class="row"><span>手部</span>
+        <select id="hand">
+        </select>
+      </label>
+      <label class="row"><span>腿部</span>
+        <select id="legs">
+        </select>
+      </label>
+      <label class="row"><span>視線</span>
+        <select id="gaze">
+        </select>
+      </label>
+    </fieldset>
+
+    <fieldset>
+      <legend>穿著</legend>
+      <label class="row"><span>服裝</span>
+        <select id="wear">
+        </select>
+      </label>
+      <div id="nudebox">
+        <label class="row"><span>陰毛樣式</span>
+          <select id="pubis">
+          </select>
+        </label>
+        <label class="row"><span>陰部外觀</span>
+          <select id="labia">
+          </select>
+        </label>
+        <label class="row"><span>濕潤感</span>
+          <select id="wet">
+          </select>
+        </label>
+        <label class="toggle"><input type="checkbox" id="spread"> 雙腿張開、完整露出下體</label>
+      </div>
+      <label class="row"><span>配件</span>
+        <select id="acc">
+        </select>
+      </label>
+    </fieldset>
+
+    <fieldset>
+      <legend>場景</legend>
+      <label class="row"><span>地點</span>
+        <select id="scene">
+        </select>
+      </label>
+      <label class="row"><span>光線</span>
+        <select id="light">
+        </select>
+      </label>
+      <label class="row"><span>鏡頭</span>
+        <select id="cam">
+        </select>
+      </label>
+      <label class="row"><span>畫質詞</span>
+        <select id="q">
+        </select>
+      </label>
+      <label class="row"><span>比例</span>
+        <select id="ar">
+        </select>
+      </label>
+      <label class="row"><span>種子</span>
+        <input type="number" id="seed" value="0" min="0">
+      </label>
+    </fieldset>
+
+  </div>
+
+  <div class="out">
+    <div class="btns">
+      <button class="primary" id="copyAll">一鍵複製完整提示詞</button>
+      <button class="primary" id="copyP">複製正向提示詞</button>
+      <button id="copyN">複製負向</button>
+    </div>
+    <div class="hint">正、負向提示詞都可直接修改，複製時會使用目前內容。調整左側選項、套用設定、隨機或重設時，會重新產生並覆蓋手動修改的內容。</div>
+    <div class="count" id="count"></div>
+    <label class="hint" for="pos">正向提示詞（可直接編輯）</label>
+    <textarea id="pos" spellcheck="false"></textarea>
+    <label class="hint" for="extraPos">額外正向提示詞（複製時自動接在正向提示詞後方）</label>
+    <textarea id="extraPos" spellcheck="false" style="min-height:100px" placeholder="可輸入任意補充提示詞，例如：soft lighting, natural pose"></textarea>
+    <div class="hint">「複製正向提示詞」與「一鍵複製完整提示詞」都會以逗號串接此欄內容；留空則不串接。調整選項或重設不會清除此欄，需清空時請直接刪除文字。</div>
+    <label class="hint" for="neg">負向提示詞（可直接編輯）</label>
+    <textarea id="neg" spellcheck="false" style="min-height:80px"></textarea>
+    <div class="hint">
+      用法：貼進 Krea 2 Turbo，強度建議 3.5–4.5；先跑 512 確認構圖再放大。
+      全裸要看得到陰部，務必把「雙腿張開」勾起來，並把胸部滑桿設 2 以上。
+      權重包套下去後若人物變形，先把強度降到 2 再試。
+      局部加權與風格包是乘算疊加，兩邊同時拉高最容易崩。
+    </div>
+  </div>
+</div>
+
+<div id="toast">已複製</div>
+
+<div id="cmask">
+  <div id="cbox">
+    <h3>自訂選項：<b id="ctitle"></b></h3>
+    <div class="lbl">選單顯示名稱（中文）</div>
+    <input type="text" id="clabel" placeholder="例如：雙辮子">
+    <div class="lbl">對應的英文提示詞</div>
+    <textarea id="cprompt" placeholder="例如：twin braids"></textarea>
+    <div id="cexpose">
+      <label class="toggle"><input type="checkbox" id="cBustVis"> 這件服裝會露出胸部</label>
+      <label class="toggle"><input type="checkbox" id="cCrotchVis"> 這件服裝會露出下體</label>
+    </div>
+    <div class="cmsg" id="cmsg"></div>
+    <div class="btns">
+      <button class="primary" id="csave">新增並選取</button>
+      <button id="ccancel">取消編輯</button>
+      <button id="cclose" style="margin-left:auto">關閉</button>
+    </div>
+    <div id="clist"></div>
+  </div>
+</div>
+
+
+
+<script>
+(function(){
+const $ = id => document.getElementById(id);
+
+/* ---------- 對照表 ---------- */
+/* ---------- 選項資料表：[中文名稱, 英文提示詞]；"無(不指定)" 代表不輸出 ---------- */
+const NONE = "無(不指定)";
+const OPTIONS = {
+  age:[
+    [NONE,""],
+    ["18-22 少女","young adult woman in her early twenties (20 years old, adult)"],
+    ["22-26 年輕女性","young adult woman, 24 years old"],
+    ["26-32 成熟女性","mature woman, around 30 years old"],
+    ["32-40 熟女","elegant mature woman in her late thirties"],
+    ["40-50 美魔女","graceful mature beauty in her forties, well-preserved"]
+  ],
+  eth:[
+    [NONE,""],
+    ["東亞","East Asian"],["日系","Japanese"],["韓系","Korean"],["台灣","Taiwanese"],["中國","Chinese"],
+    ["泰國／東南亞","Southeast Asian, Thai"],["南亞／印度","South Asian, Indian"],["中東","Middle Eastern"],
+    ["歐美","Caucasian"],["北歐","Scandinavian, Nordic features"],["東歐／斯拉夫","Slavic, Eastern European"],
+    ["拉丁","Latina"],["非裔","Black, African descent"],["混血","mixed-race"]
+  ],
+  hair:[
+    [NONE,""],
+    ["高馬尾＋碎瀏海","high ponytail with wispy bangs"],["低馬尾","low ponytail"],["長直髮","long straight hair"],
+    ["空氣瀏海長髮","long hair with see-through air bangs"],["中長髮內彎","shoulder-length hair with inward curls"],
+    ["大波浪","long voluminous wavy hair"],["側分波浪","side-parted glamorous waves"],["長捲髮","long curly hair"],
+    ["短鮑伯","short bob haircut"],["精靈短髮","pixie cut"],["公主切","hime cut with straight bangs"],
+    ["丸子頭","messy bun"],["盤髮","elegant updo"],["半紮髮","half-up half-down hairstyle"],
+    ["雙馬尾","twin tails"],["雙辮子","twin braids"],["側編髮辮","side braid"],
+    ["濕髮披肩","wet hair draped over shoulders"],["凌亂床上髮","messy tousled bed hair"],["髮絲飄逸","hair flowing in the breeze"]
+  ],
+  hairc:[
+    [NONE,""],
+    ["深棕","dark brown"],["純黑","jet black"],["藍黑","blue-black"],["栗棕","chestnut brown"],["巧克力","chocolate brown"],
+    ["亞麻金","ash blonde"],["白金","platinum blonde"],["蜂蜜金","honey blonde"],["紅棕","auburn"],["酒紅","burgundy wine-red"],
+    ["奶茶灰","milk-tea ash grey"],["銀白","silver white"],["粉紅","pastel pink"],["挑染","streaked highlighted"],["漸層","ombre dyed"]
+  ],
+  makeup:[
+    [NONE,""],
+    ["素顏裸妝","bare face, no makeup"],["自然淡妝","natural light makeup"],["日系甜美妝","sweet Japanese-style makeup, soft blush"],
+    ["韓系水光妝","Korean glass-skin makeup, dewy finish"],["紅唇濃妝","glamorous makeup, bold red lips"],
+    ["歐美濃妝","full glam makeup, contoured, long false lashes"],["煙燻眼妝","smoky eye makeup"],["貓眼眼線","winged cat-eye eyeliner"],
+    ["粉嫩腮紅","rosy flushed cheeks, pink blush"],["濕亮唇蜜","glossy wet lips"],["派對亮片妝","glitter party makeup"]
+  ],
+  expr:[
+    [NONE,""],
+    ["冷豔","cool aloof expression"],["冷淡無表情","calm neutral expression"],["淺笑看鏡頭","gentle smile"],["大笑開朗","bright cheerful laugh"],
+    ["害羞臉紅","shy blushing expression"],["媚笑","seductive smile"],["挑逗眼神","teasing flirtatious gaze"],
+    ["慵懶迷離","sultry half-lidded eyes, dreamy expression"],["嘟嘴","pouting lips"],["調皮吐舌","playful tongue out"],
+    ["微張嘴","lips slightly parted"],["咬下唇","biting lower lip"],["咬手指","biting her fingertip"],
+    ["閉眼享受","eyes closed, blissful expression"],["渴求表情","lustful longing expression, flushed face"],
+    ["高潮表情","orgasmic expression, flushed cheeks, mouth open, eyes rolled back"]
+  ],
+  skin:[
+    [NONE,""],
+    ["白皙透光","fair luminous porcelain skin"],["冷白皮","cool-toned pale skin"],["象牙白","ivory skin"],["自然膚","natural skin tone"],
+    ["小麥色","lightly tanned skin"],["蜜色古銅","honey bronze tanned skin"],["深色膚","deep dark skin"],
+    ["比基尼曬痕","tan lines from bikini"],["帶雀斑","light freckles on skin"],["油亮光澤","oiled glossy shiny skin"],["汗濕晶亮","sweaty glistening skin"]
+  ],
+  nipple:[
+    [NONE,""],
+    ["淡粉","pale pink nipples"],["粉嫩小巧","small pink nipples, small areolae"],["紅潤","rosy nipples"],["淺褐","light brown nipples"],
+    ["深褐","dark brown nipples"],["大乳暈","large areolae"],["挺立","erect perky nipples"],["乳頭環","nipple piercings"]
+  ],
+  pose:[
+    [NONE,""],
+    ["側坐床上、雙腿收攏","sitting sideways on the bed, legs tucked together"],["正面盤腿坐","sitting cross-legged facing the camera"],
+    ["坐床沿","sitting on the edge of the bed"],["反坐椅子","sitting backwards on a chair, arms on the backrest"],
+    ["半躺靠枕","reclining against pillows"],["側躺手撐頭","lying on her side, head propped on hand"],
+    ["仰躺伸展","lying on her back, stretching"],["仰躺頭垂床沿","lying on her back, head tilted over the edge of the bed"],
+    ["趴臥回頭看鏡頭","lying on her stomach, looking back over her shoulder"],["趴姿翹臀","lying face down, hips raised, arched back"],
+    ["跪坐挺胸","kneeling, back arched, chest forward"],["單膝跪地","kneeling on one knee"],
+    ["四肢著地","on all fours, back arched"],["跪趴翹臀","on knees with chest down and hips raised, presenting from behind"],
+    ["跨坐","straddling, kneeling astride"],["站姿倚牆","standing, leaning against the wall"],
+    ["站姿S曲線","standing in an S-curve pose, hip popped"],["雙手舉高伸懶腰","standing with arms raised overhead, stretching"],
+    ["彎腰俯身","bending forward"],["背對彎腰","bending over with back to camera"],["蹲姿","squatting pose"],
+    ["背對回頭","back to camera, looking back over shoulder"],["淋浴站姿","standing under the shower"]
+  ],
+  hand:[
+    [NONE,""],
+    ["自然垂放","arms relaxed at her sides"],["一手撐床","one hand propped on the bed"],["雙手撐後","leaning back on both hands"],
+    ["雙手抱膝","hugging her knees"],["手扶後腦","hands behind her head"],["撩頭髮","running a hand through her hair"],
+    ["撫摸鎖骨","fingers touching her collarbone"],["手指輕觸嘴唇","finger touching her lips"],["遮胸","covering her breasts with her arm"],
+    ["手掌罩胸","hands covering nipples, hand bra"],["托胸","hands cupping her breasts"],["揉捏乳房","squeezing her own breasts"],
+    ["拉內褲邊","fingers hooked in the waistband of her panties"],["遮下腹","hand resting over lower belly"],
+    ["遮私處","hand covering her crotch"],["撥開大腿","hands parting her thighs"],["撐開臀部","hands spreading her buttocks"],
+    ["手指撥開陰唇","fingers spreading her labia"],["自慰","fingering herself, masturbating"],["抓床單","gripping the bed sheets"]
+  ],
+  legs:[
+    [NONE,""],
+    ["自然併攏","legs together"],["膝蓋微開","knees slightly apart"],["翹二郎腿","legs crossed at the knee"],
+    ["腳踝交叉","ankles crossed"],["鴨子坐","sitting in duck pose (wariza), legs splayed out to the sides"],
+    ["正座","kneeling in seiza"],["美人魚坐","mermaid pose, legs swept to one side"],["側坐腿交疊","legs folded together to the side"],
+    ["單膝曲起","one knee raised"],["雙膝曲起抱腿","knees drawn up to chest"],["一伸一曲","one leg extended, one leg bent"],
+    ["雙腿伸直","legs stretched out straight"],["交叉站立","standing with legs crossed"],["踮腳尖","standing on tiptoes"],
+    ["單腳抬起","one leg lifted, bent at the knee"],["腿掛扶手","one leg draped over the armrest"],["腿抬高靠牆","legs raised up against the wall"],
+    ["雙腿高舉","legs raised up in the air"],["M字開腿","legs spread in M shape"],["大字張腿","spread eagle"],["腿分跨坐","thighs apart, straddling"]
+  ],
+  gaze:[
+    [NONE,""],
+    ["直視鏡頭","looking directly at the viewer"],["微側看鏡頭","head slightly tilted, eyes on the viewer"],
+    ["仰望鏡頭","looking up at the viewer"],["回眸","glancing back over her shoulder"],["斜眼瞥","side glance"],
+    ["看別處","looking away"],["望向窗外","gazing out the window"],["低頭","looking down shyly"],["閉眼","eyes closed"]
+  ],
+  /* 服裝：第三、四欄 = 是否露胸、是否露下體 */
+  wear:[
+    [NONE,"",0,0],
+    ["全裸","completely nude",1,1],
+    ["只穿內褲","topless, wearing only panties",1,0],
+    ["只穿丁字褲","topless, wearing only a thong",1,0],
+    ["只穿上衣","wearing only a top, bottomless",0,1],
+    ["內褲半脫","topless, panties pulled halfway down her thighs",1,1],
+    ["胸罩拉下","bra pulled down exposing breasts",1,0],
+    ["蕾絲內衣褲","wearing a lace bra and panties set",0,0],
+    ["透視薄紗睡衣","sheer see-through negligee, nipples visible through fabric",1,0],
+    ["情趣內衣（開襠開杯）","crotchless open-cup lingerie",1,1],
+    ["開襠內褲","topless, wearing crotchless panties",1,1],
+    ["白色男襯衫敞開","wearing only an oversized white men's shirt, unbuttoned and open",1,0],
+    ["濕身白T","wet white t-shirt clinging to her body, see-through",1,0],
+    ["寬大毛衣","wearing only an oversized knit sweater, bare legs",0,0],
+    ["絲質睡衣","wearing a silk slip nightgown",0,0],
+    ["和服半敞","kimono slipping off her shoulders, loosely open",1,0],
+    ["浴巾包裹","wrapped in a white bath towel",0,0],
+    ["裸體圍裙","wearing only an apron, nothing underneath",0,0],
+    ["比基尼","wearing a bikini",0,0],
+    ["細帶比基尼","wearing a tiny string micro bikini",0,0],
+    ["高衩泳裝","wearing a high-cut one-piece swimsuit",0,0],
+    ["運動內衣","wearing a sports bra and tight shorts",0,0],
+    ["緊身連身衣","wearing a tight bodysuit",0,0],
+    ["兔女郎裝","wearing a bunny girl costume, fishnet tights",0,0],
+    ["皮革束腹","topless, wearing a leather underbust corset",1,0],
+    ["只穿絲襪","topless, wearing only sheer pantyhose",1,0],
+    ["吊帶襪","nude except for garter belt and thigh-high stockings",1,1],
+    ["只穿牛仔褲","topless, wearing only unbuttoned jeans",1,0]
+  ],
+  pubis:[
+    [NONE,""],
+    ["全剃白虎","fully shaved smooth pubic area"],["自然三角","natural triangle pubic hair"],["短修整齊","short neatly trimmed pubic hair"],
+    ["法式修型","neatly trimmed pubic hair"],["一字細條","thin landing strip pubic hair"],["心形修剪","heart-shaped trimmed pubic hair"],
+    ["濃密草原","thick full pubic hair"]
+  ],
+  labia:[
+    [NONE,""],
+    ["內收緊實","tight closed labia"],["粉嫩","pink labia"],["小陰唇微露","slightly visible inner labia"],
+    ["蝴蝶型","prominent butterfly-shaped inner labia"],["飽滿外露","full plump labia"],["深色","darker pigmented labia"]
+  ],
+  wet:[
+    [NONE,""],
+    ["乾爽","dry"],["微微濕潤","slightly glistening"],["明顯濕潤反光","visibly wet and glistening"],["愛液滴落","dripping wet arousal fluid"]
+  ],
+  acc:[
+    ["無",""],
+    ["細項鍊","delicate thin necklace"],["珍珠項鍊","pearl necklace"],["頸圈","black choker"],["耳環","small earrings"],
+    ["手環","thin bracelet"],["腳鍊","anklet"],["腰鍊","belly chain"],["肚臍環","navel piercing"],["大腿環","lace thigh garter"],
+    ["眼鏡","wearing glasses"],["髮夾","hair clip"],["貓耳髮箍","cat ear headband"],["高跟鞋","high heels"],["蕾絲手套","lace gloves"]
+  ],
+  scene:[
+    [NONE,""],
+    ["飯店臥室白床單","luxury hotel bedroom, crisp white bed sheets"],["純白床單特寫","close-up on pure white rumpled sheets"],
+    ["落地窗臥房","bedroom with floor-to-ceiling windows"],["深色絨布床","bed with dark velvet bedding"],
+    ["復古公寓","vintage apartment, retro furniture"],["衣帽間鏡前","in front of a full-length mirror in a dressing room"],
+    ["大理石浴室","marble bathroom"],["泡泡浴缸","bathtub with bubbles"],["玻璃淋浴間","glass shower stall, steam, water droplets"],
+    ["日式溫泉","Japanese outdoor hot spring onsen"],["木質和室","Japanese wooden tatami room"],
+    ["皮沙發客廳","living room, leather sofa"],["開放式廚房","modern kitchen counter"],["健身房","gym"],
+    ["泳池邊躺椅","poolside lounge chair"],["海灘","sandy beach, ocean waves"],["森林溪邊","forest stream, lush greenery"],
+    ["花海","field of flowers"],["夜景天台","rooftop at night, city lights"],["霓虹房間","room lit by neon signs"],
+    ["汽車後座","back seat of a car"],["極簡灰牆攝影棚","minimalist grey studio backdrop"],["純白攝影棚","pure white seamless studio backdrop"]
+  ],
+  light:[
+    [NONE,""],
+    ["柔和窗光側逆光","soft window light, gentle side backlight"],["暖黃床頭燈","warm bedside lamp glow"],["燭光","warm candlelight"],
+    ["高調明亮","bright high-key lighting"],["低調暗調","moody low-key lighting"],["午後斜陽","golden afternoon sunlight streaming in"],
+    ["黃金時刻","golden hour light"],["藍調時刻","blue hour twilight"],["百葉窗光影","light through window blinds, striped shadows"],
+    ["林布蘭光","Rembrandt lighting"],["輪廓逆光","strong rim light, backlit silhouette"],["硬光高反差","hard light, high contrast shadows"],
+    ["閃光燈直打","direct on-camera flash"],["霓虹燈光","neon pink and blue lighting"],["環形補光","ring light illumination"]
+  ],
+  cam:[
+    [NONE,""],
+    ["85mm f/1.8 半身","85mm f/1.8, half-body shot, shallow depth of field"],["50mm f/1.4 全身","50mm f/1.4, full-body shot"],
+    ["35mm 環境人像","35mm environmental portrait"],["24mm 廣角","24mm wide-angle shot"],["135mm 特寫壓縮","135mm telephoto close-up, compressed background"],
+    ["臉部特寫","close-up portrait of face"],["上半身","upper body shot"],["膝上構圖","cowboy shot, from thighs up"],
+    ["低角度仰拍","low angle shot, from below"],["高角度俯拍","high angle shot, from above"],["正上方俯視","overhead top-down view"],
+    ["背後視角","view from behind"],["側面","side view profile"],["鏡中自拍","mirror selfie"],["第一人稱 POV","POV shot"],
+    ["微距細節","macro detail shot"]
+  ],
+  q:[
+    [NONE,""],
+    ["標準","high quality"],["高細節寫實","photorealistic, ultra detailed, realistic skin texture, 8k"],
+    ["雜誌級精修","magazine editorial retouching, flawless polished finish, 8k"],["日系寫真集","Japanese gravure photobook style, soft and airy"],
+    ["底片質感","analog film photo, Kodak Portra 400, subtle film grain"],["拍立得","polaroid photo, faded colors"],
+    ["電影感","cinematic still, color graded, anamorphic"],["黑白藝術","black and white fine art photography"],
+    ["插畫渲染","highly detailed illustration, painterly rendering"],["動漫風","anime style, cel shaded"],["3D 渲染","3D render, octane render, subsurface scattering"]
+  ],
+  ar:[
+    [NONE,""],["2:3 直式",""],["3:4",""],["4:5",""],["9:16",""],["1:1",""],["3:2",""],["4:3",""],["16:9",""],["21:9",""]
+  ]
+};
+/* 各欄位預設選項（沿用原本版本） */
+const DEFAULT_SEL = {age:"22-26 年輕女性",eth:"東亞",hair:"高馬尾＋碎瀏海",hairc:"深棕",makeup:"紅唇濃妝",expr:"淺笑看鏡頭",
+  skin:"白皙透光",nipple:"紅潤",pose:"側坐床上、雙腿收攏",hand:"自然垂放",legs:NONE,gaze:"直視鏡頭",wear:"全裸",
+  pubis:"自然三角",labia:"內收緊實",wet:"微微濕潤",acc:"無",scene:"飯店臥室白床單",light:"柔和窗光側逆光",
+  cam:"85mm f/1.8 半身",q:"高細節寫實",ar:"2:3 直式"};
+
+const MAP = {}, BUST_VIS = [], CROTCH_VIS = [];
+Object.entries(OPTIONS).forEach(([id,list])=>{
+  const sel=$(id); MAP[id]={};
+  if(sel) sel.innerHTML="";
+  list.forEach(([label,prompt,b,c])=>{
+    MAP[id][label]=prompt;
+    if(id==="wear"){ if(b) BUST_VIS.push(label); if(c) CROTCH_VIS.push(label); }
+    if(sel){ const o=document.createElement("option"); o.value=o.textContent=label; sel.appendChild(o); }
+  });
+  if(sel && DEFAULT_SEL[id]) sel.value=DEFAULT_SEL[id];
+});
+const m = id => (MAP[id] && MAP[id][$(id).value]) || "";
+const isNone = val => val===NONE || val==="無";
+
+/* 風格預設包：[詞, 基準權重] */
+const PACKS = {
+  none:{hint:"不加風格權重，只輸出基本描述。",terms:[]},
+  real:{hint:"寫實：加重真實攝影質感、皮膚毛孔與自然光。",terms:[["photorealistic",1.3],["raw photo",1.2],["skin pores",1.15],["natural lighting",1.1]]},
+  gravure:{hint:"寫真：日系寫真集氛圍，柔焦、透亮膚質、空氣感。",terms:[["gravure photoshoot",1.3],["soft focus",1.15],["dewy glowing skin",1.2],["airy pastel tones",1.1]]},
+  artist:{hint:"繪師風：偏插畫的線條與上色，適合配「插畫渲染」畫質詞。",terms:[["anime style illustration",1.3],["clean lineart",1.2],["cel shading",1.15],["vibrant colors",1.1]]}
+};
+let pack = "none";
+
+const w2 = n => (Math.round(n*100)/100).toFixed(2);
+const wt = (t,w) => Math.abs(w-1) < 0.005 ? t : `(${t}:${w2(w)})`;
+const localW = v => 0.75 + (v/100)*0.85;
+
+/* ---------- 滑桿文字 ---------- */
+function bodyText(){
+  const out=[];
+  const tall=+$("tall").value, bust=+$("bust").value, waist=+$("waist").value, hip=+$("hip").value, mus=+$("muscle").value;
+  out.push(tall<25?"petite height":tall<55?"average height, well-proportioned legs":tall<80?"tall with long legs":"very tall, extremely long legs");
+  out.push(["small breasts","modest perky breasts","medium breasts","large full breasts","very large breasts"][bust-1]);
+  out.push(waist<25?"soft waist":waist<55?"natural waist":waist<80?"slim waist":"very narrow tiny waist");
+  out.push(hip<25?"slim hips":hip<55?"rounded hips":hip<80?"full curvy hips":"very wide voluptuous hips");
+  if(mus>=70) out.push("athletic toned muscles, visible abs");
+  else if(mus>=35) out.push("lightly toned body");
+  else out.push("soft feminine figure");
+  return out;
+}
+
+/* ---------- 產生 ---------- */
+function gen(){
+  const v = id => $(id).value;
+  const wear = v("wear");
+  const bustVis = BUST_VIS.includes(wear);
+  const crotchVis = CROTCH_VIS.includes(wear);
+  const localOn = $("localOn").checked;
+
+  // 介面狀態
+  $("nudebox").style.display = crotchVis ? "" : "none";
+  $("localBox").classList.toggle("off", !localOn);
+  ["wFace","wBust","wPussy"].forEach(id=>{
+    const el=$(id); el.disabled=!localOn;
+    const b=el.nextElementSibling; b.textContent=w2(localW(+el.value));
+    b.classList.toggle("off", !localOn || (id==="wPussy" && !crotchVis));
+  });
+  $("lockmsg").style.display = (localOn && !crotchVis) ? "block" : "none";
+  ["tall","bust","waist","hip","muscle"].forEach(id=>{$(id).nextElementSibling.textContent=$(id).value;});
+
+  const s = +$("strength").value;
+  $("sval").textContent = s;
+  const pk = PACKS[pack];
+  const packTerms = pk.terms.map(([t,b])=>[t, 1+(b-1)*s/3]);
+  $("wread").textContent = packTerms.length ? packTerms.map(([t,w])=>`${t}:${w2(w)}`).join("　") : "";
+  $("packHint").textContent = pk.hint + " 強度 3 是平衡點；拉到 5 風格會壓過人物細節，降到 1 只留淡薄的風味。";
+
+  const fW = localOn ? localW(+v("wFace")) : 1;
+  const bW = localOn ? localW(+v("wBust")) : 1;
+  const pW = (localOn && crotchVis) ? localW(+v("wPussy")) : 1;
+
+  const P = [];
+  P.push(m("q"));
+  packTerms.forEach(([t,w])=>P.push(wt(t,w)));
+  P.push(["solo, 1 adult woman", m("age"), m("eth")].filter(Boolean).join(", "));
+  const hairTxt = m("hair"), haircTxt = m("hairc");
+  if(hairTxt || haircTxt) P.push(hairTxt ? [haircTxt, hairTxt].filter(Boolean).join(" ") : haircTxt + " hair");
+
+  const face = ["beautiful detailed face", m("makeup"), m("expr"), m("gaze")].filter(Boolean).join(", ");
+  P.push(wt(face, fW));
+
+  P.push(m("wear"));
+  const bodyArr = bodyText();
+  const bustTxt = bodyArr.splice(1,1)[0];
+  P.push(bodyArr.join(", "));
+  P.push(m("skin"));
+  const bustFull = [bustTxt, bustVis ? m("nipple") : ""].filter(Boolean).join(", ");
+  P.push(wt(bustFull, bW));
+
+  if(crotchVis){
+    const c=[m("pubis"), m("labia"), m("wet")].filter(Boolean);
+    if($("spread").checked) c.unshift("legs spread apart, vulva fully visible");
+    if(c.length) P.push(wt(c.join(", "), pW));
+  }
+
+  P.push(m("pose"));
+  P.push(m("legs"));
+  P.push(m("hand"));
+  P.push(m("acc"));
+  P.push(m("scene"));
+  P.push(m("light"));
+  P.push(m("cam"));
+
+  const pos = P.filter(Boolean).join(", ");
+  $("pos").value = pos;
+
+  const N = ["minor","child","teen","underage","childlike body","lowres","blurry","jpeg artifacts","bad anatomy","deformed body","extra limbs","extra fingers","missing fingers","fused fingers","malformed hands","asymmetric eyes","distorted face","disproportionate body","long neck","watermark","text","logo","signature","cropped head"];
+  if(pack==="artist" || ["插畫渲染","動漫風","3D 渲染"].includes(v("q"))) N.push("photo","3d render"); else N.push("cartoon","anime","3d render","plastic skin","airbrushed skin");
+  if(!crotchVis) N.push("exposed genitals");
+  $("neg").value = N.join(", ");
+
+  updateCount();
+}
+
+/* 合併時不改動任何輸入框，重複複製也不會重複加上額外內容。 */
+function getCombinedPositive(){
+  const base = $("pos").value;
+  const extra = $("extraPos").value.trim();
+  if(!extra) return base;
+  if(!base.trim()) return extra;
+  // 清除串接邊界的逗號，避免產生連續逗號；內容中的換行照常保留。
+  const left = base.trimEnd().replace(/[,，]+\s*$/, "");
+  const right = extra.replace(/^[,，]+\s*/, "");
+  return [left, right].filter(Boolean).join(", ");
+}
+
+/* 手動編輯只更新統計，不呼叫 gen()，避免覆蓋輸入內容。 */
+function updateCount(){
+  const pos = getCombinedPositive();
+  const v = id => $(id).value;
+  const words = pos.split(/[\s,]+/).filter(Boolean).length;
+  const label = $("extraPos").value.trim() ? "正向（含額外）" : "正向";
+  $("count").textContent = `${label} ${pos.length} 字元／約 ${words} 詞　｜　比例 ${isNone(v("ar"))?"未指定":v("ar").split(" ")[0]}　｜　種子 ${v("seed")||0}`;
+}
+
+/* ---------- 自訂選項（localStorage 儲存、開啟自動載入） ---------- */
+const STORE_KEY = "krea2_custom_options_v1";
+const FIELD_NAMES = {};
+let CUSTOM = {};   // { selectId: [ {label, prompt, bust?, crotch?} ] }
+
+function loadCustom(){
+  try{ CUSTOM = JSON.parse(localStorage.getItem(STORE_KEY)) || {}; }catch(e){ CUSTOM = {}; }
+}
+function saveCustom(){
+  try{ localStorage.setItem(STORE_KEY, JSON.stringify(CUSTOM)); }
+  catch(e){ toast("瀏覽器不允許儲存，請改用「匯出自訂」備份"); }
+}
+function isBuiltin(id,label){
+  return [...$(id).options].some(o=>o.value===label && !o.dataset.custom);
+}
+/* 把某欄位的自訂選項同步到下拉選單、MAP 與露出判定 */
+function syncField(id){
+  const sel=$(id), keep=sel.value;
+  [...sel.querySelectorAll("option[data-custom]")].forEach(o=>{
+    if(MAP[id]) delete MAP[id][o.value];
+    if(id==="wear"){ removeFrom(BUST_VIS,o.value); removeFrom(CROTCH_VIS,o.value); }
+    o.remove();
+  });
+  (CUSTOM[id]||[]).forEach(it=>{
+    if(isBuiltin(id,it.label)) return;   // 與內建選項同名時以內建為準
+    const o=document.createElement("option");
+    o.value=it.label; o.textContent="★ "+it.label; o.dataset.custom="1";
+    sel.appendChild(o);
+    if(!MAP[id]) MAP[id]={};
+    MAP[id][it.label]=it.prompt;
+    if(id==="wear"){ if(it.bust) BUST_VIS.push(it.label); if(it.crotch) CROTCH_VIS.push(it.label); }
+  });
+  sel.value = [...sel.options].some(o=>o.value===keep) ? keep : sel.options[0].value;
+}
+function removeFrom(arr,v){ const i=arr.indexOf(v); if(i>-1) arr.splice(i,1); }
+
+/* 在每個下拉選單旁加入「＋」按鈕 */
+document.querySelectorAll(".controls select").forEach(sel=>{
+  const lab = sel.closest("label");
+  FIELD_NAMES[sel.id] = lab && lab.querySelector("span") ? lab.querySelector("span").textContent : sel.id;
+  const wrap=document.createElement("div"); wrap.className="selwrap";
+  sel.parentNode.insertBefore(wrap, sel); wrap.appendChild(sel);
+  const btn=document.createElement("button");
+  btn.type="button"; btn.className="addbtn"; btn.textContent="＋"; btn.title="新增／管理自訂選項";
+  btn.addEventListener("click", e=>{ e.preventDefault(); openCustom(sel.id); });
+  wrap.appendChild(btn);
+});
+
+let curField=null, editIdx=-1;
+function openCustom(id){
+  curField=id; resetForm();
+  $("ctitle").textContent = FIELD_NAMES[id];
+  $("cexpose").style.display = id==="wear" ? "flex" : "none";
+  $("cprompt").placeholder = id==="ar" ? "比例不會寫進提示詞，可留空（例如名稱填：4:5 直式）" : "輸入要加進提示詞的英文描述";
+  renderList();
+  $("cmask").classList.add("show");
+  setTimeout(()=>$("clabel").focus(),30);
+}
+function closeCustom(){ $("cmask").classList.remove("show"); curField=null; }
+function resetForm(){
+  editIdx=-1; $("clabel").value=""; $("cprompt").value="";
+  $("cBustVis").checked=false; $("cCrotchVis").checked=false;
+  $("csave").textContent="新增並選取"; $("cmsg").textContent="";
+}
+function renderList(){
+  const list=CUSTOM[curField]||[], box=$("clist");
+  box.innerHTML = list.length ? "" : '<div class="hint">這個欄位還沒有自訂選項。</div>';
+  list.forEach((it,i)=>{
+    const row=document.createElement("div"); row.className="citem";
+    const info=document.createElement("div");
+    const t=document.createElement("b"); t.textContent="★ "+it.label;
+    const s=document.createElement("small");
+    let extra = curField==="wear" ? `　［${it.bust?"露胸":"不露胸"}／${it.crotch?"露下體":"不露下體"}］` : "";
+    s.textContent=(it.prompt||"（無提示詞）")+extra;
+    info.append(t,s);
+    const eb=document.createElement("button"); eb.textContent="編輯";
+    eb.onclick=()=>{ editIdx=i; $("clabel").value=it.label; $("cprompt").value=it.prompt;
+      $("cBustVis").checked=!!it.bust; $("cCrotchVis").checked=!!it.crotch;
+      $("csave").textContent="儲存修改"; $("cmsg").textContent=""; };
+    const db=document.createElement("button"); db.textContent="刪除";
+    db.onclick=()=>{ if(!confirm(`確定刪除「${it.label}」？`)) return;
+      list.splice(i,1); if(!list.length) delete CUSTOM[curField];
+      saveCustom(); syncField(curField); resetForm(); renderList(); gen(); toast("已刪除"); };
+    row.append(info,eb,db); box.appendChild(row);
+  });
+}
+function submitCustom(){
+  const label=$("clabel").value.trim().replace(/^★\s*/,""), prompt=$("cprompt").value.trim().replace(/\s+/g," ");
+  if(!label){ $("cmsg").textContent="請輸入選單顯示名稱。"; return; }
+  if(!prompt && curField!=="ar"){ $("cmsg").textContent="請輸入對應的英文提示詞。"; return; }
+  if(isBuiltin(curField,label)){ $("cmsg").textContent="這個名稱和內建選項重複，請換一個。"; return; }
+  const list=CUSTOM[curField]=CUSTOM[curField]||[];
+  if(list.some((it,i)=>it.label===label && i!==editIdx)){ $("cmsg").textContent="已有同名的自訂選項。"; return; }
+  const item={label,prompt};
+  if(curField==="wear"){ item.bust=$("cBustVis").checked; item.crotch=$("cCrotchVis").checked; }
+  if(editIdx>-1) list[editIdx]=item; else list.push(item);
+  saveCustom(); syncField(curField);
+  $(curField).value=label;
+  const wasEdit=editIdx>-1; resetForm(); renderList(); gen();
+  toast(wasEdit?"已儲存修改":"已新增並選取");
+}
+$("csave").addEventListener("click", submitCustom);
+$("ccancel").addEventListener("click", resetForm);
+$("cclose").addEventListener("click", closeCustom);
+$("cmask").addEventListener("click", e=>{ if(e.target.id==="cmask") closeCustom(); });
+document.addEventListener("keydown", e=>{
+  if(!curField) return;
+  if(e.key==="Escape") closeCustom();
+  if(e.key==="Enter" && e.target.id==="clabel"){ e.preventDefault(); submitCustom(); }
+});
+
+/* 匯出／匯入備份 */
+$("cexport").addEventListener("click", ()=>{
+  const blob=new Blob([JSON.stringify(CUSTOM,null,2)],{type:"application/json"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+  a.download="krea2-自訂選項.json"; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+});
+$("cimport").addEventListener("click", ()=>$("cfile").click());
+$("cfile").addEventListener("change", e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const r=new FileReader();
+  r.onload=()=>{
+    try{
+      const data=JSON.parse(r.result); let n=0;
+      Object.entries(data).forEach(([id,arr])=>{
+        if(!$(id) || $(id).tagName!=="SELECT" || !Array.isArray(arr)) return;
+        const list=CUSTOM[id]=CUSTOM[id]||[];
+        arr.forEach(it=>{
+          if(!it || !it.label || isBuiltin(id,it.label)) return;
+          const item={label:String(it.label),prompt:String(it.prompt||"")};
+          if(id==="wear"){ item.bust=!!it.bust; item.crotch=!!it.crotch; }
+          const j=list.findIndex(x=>x.label===item.label);
+          if(j>-1) list[j]=item; else list.push(item);
+          n++;
+        });
+        if(!list.length) delete CUSTOM[id];
+      });
+      saveCustom(); Object.keys(FIELD_NAMES).forEach(syncField); gen();
+      toast(`已匯入 ${n} 個自訂選項`);
+    }catch(err){ toast("匯入失敗：檔案格式不正確"); }
+    e.target.value="";
+  };
+  r.readAsText(f);
+});
+
+loadCustom();
+Object.keys(FIELD_NAMES).forEach(syncField);
+
+/* ---------- 預設 / 重設 / 隨機 ---------- */
+const DEFAULTS = {};
+document.querySelectorAll(".controls select, .controls input").forEach(el=>{
+  if(el.id) DEFAULTS[el.id] = el.type==="checkbox" ? el.checked : el.value;
+});
+function applyState(st, pk){
+  Object.entries(st).forEach(([id,val])=>{
+    const el=$(id); if(!el) return;
+    if(el.type==="checkbox") el.checked=val; else el.value=val;
+  });
+  setPack(pk);
+}
+function setPack(p){
+  pack=p;
+  document.querySelectorAll(".packbtn").forEach(b=>b.classList.toggle("active", b.dataset.pack===p));
+  gen();
+}
+function randomize(){
+  document.querySelectorAll(".controls select").forEach(sel=>{
+    const pool=[...sel.options].filter(o=>!isNone(o.value));
+    if(pool.length) sel.value = pool[Math.floor(Math.random()*pool.length)].value;
+  });
+  ["tall","waist","hip","muscle"].forEach(id=>$(id).value=Math.floor(Math.random()*101));
+  $("bust").value = 1+Math.floor(Math.random()*5);
+  $("spread").checked = Math.random()<0.5;
+  $("seed").value = Math.floor(Math.random()*2147483647);
+  const keys=Object.keys(PACKS);
+  setPack(keys[Math.floor(Math.random()*keys.length)]);
+}
+
+/* ---------- 複製 ---------- */
+function toast(msg){
+  const t=$("toast"); t.textContent=msg; t.classList.add("show");
+  clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove("show"),1300);
+}
+function copyText(text, successMsg="已複製"){
+  if(!text.trim()){ toast("沒有可複製的內容"); return; }
+  const fallback=()=>{
+    // 使用暫存欄位，避免改動使用者正在編輯的提示詞或鎖回 readonly。
+    const active=document.activeElement;
+    const selection=active && typeof active.selectionStart==="number"
+      ? [active.selectionStart,active.selectionEnd,active.selectionDirection] : null;
+    const ta=document.createElement("textarea");
+    ta.value=text;
+    ta.style.cssText="position:fixed;left:-9999px;top:0;opacity:0;";
+    document.body.appendChild(ta);
+    let ok=false;
+    try{ ta.focus(); ta.select(); ok=document.execCommand("copy"); }
+    catch(e){ ok=false; }
+    finally{
+      ta.remove();
+      if(active && active.isConnected){
+        active.focus({preventScroll:true});
+        if(selection) active.setSelectionRange(...selection);
+      }
+    }
+    toast(ok ? successMsg : "複製失敗，請手動選取文字複製");
+  };
+  try{
+    if(navigator.clipboard && window.isSecureContext){
+      navigator.clipboard.writeText(text).then(()=>toast(successMsg), fallback);
+    } else fallback();
+  }catch(e){ fallback(); }
+}
+function copy(id){ copyText(id==="pos" ? getCombinedPositive() : $(id).value); }
+function copyAll(){
+  const pos=getCombinedPositive(), neg=$("neg").value;
+  if(!pos.trim() && !neg.trim()){ toast("沒有可複製的內容"); return; }
+  copyText(`Positive prompt:\n${pos}\n\nNegative prompt:\n${neg}`, "已複製完整提示詞");
+}
+
+/* ---------- 綁定事件 ---------- */
+document.querySelector(".controls").addEventListener("input", gen);
+document.querySelector(".controls").addEventListener("change", gen);
+document.querySelectorAll(".packbtn").forEach(b=>b.addEventListener("click", ()=>setPack(b.dataset.pack)));
+$("localReset").addEventListener("click", ()=>{["wFace","wBust","wPussy"].forEach(id=>$(id).value=50); gen();});
+$("preset").addEventListener("click", ()=>{ applyState(DEFAULTS,"real"); $("localOn").checked=true; gen(); toast("已套用原圖設定"); });
+$("reset").addEventListener("click", ()=>{ applyState(DEFAULTS,"none"); toast("已重設"); });
+$("rand").addEventListener("click", randomize);
+$("copyP").addEventListener("click", ()=>copy("pos"));
+$("copyN").addEventListener("click", ()=>copy("neg"));
+$("copyAll").addEventListener("click", copyAll);
+$("pos").addEventListener("input", updateCount);
+$("extraPos").addEventListener("input", updateCount);
+
+gen();
+})();
+</script>
+</body>
+</html>

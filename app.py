@@ -1,0 +1,399 @@
+"""Posefolio runs on loopback. The library lives in one local SQLite file."""
+import argparse
+import hashlib
+import io
+import json
+import logging
+import os
+import re
+import sqlite3
+import tempfile
+import threading
+import time
+import webbrowser
+import zipfile
+from contextlib import closing
+from pathlib import Path
+
+import requests
+from flask import Flask, abort, g, jsonify, request, send_file
+from PIL import Image, ImageOps, UnidentifiedImageError
+from werkzeug.exceptions import HTTPException
+
+import krea
+import local_vlm
+from fusion import combine
+from recognize import CATEGORIES, ROOT, describe, detailed, detect
+
+app = Flask(__name__)
+MB = 1024**2
+app.config.update(DATABASE=ROOT / "data/library.sqlite3", MAX_CONTENT_LENGTH=512 * MB,
+                  TRUSTED_HOSTS=["127.0.0.1", "localhost"])
+app.json.ensure_ascii = False
+Image.MAX_IMAGE_PIXELS = 45_000_000
+
+
+def picture(raw, limit=2048):
+    if not raw or len(raw) > 25 * MB:
+        raise ValueError("單張圖片不可為空或超過 25 MB。")
+    try:
+        with Image.open(io.BytesIO(raw), formats=("JPEG", "PNG", "WEBP")) as im:
+            if im.width * im.height > 45_000_000 or min(im.size) < 32:
+                raise ValueError("請使用短邊至少 32 像素、總像素不超過 4500 萬的照片。")
+            im = ImageOps.exif_transpose(im)
+            im.thumbnail((limit, limit), Image.Resampling.LANCZOS)
+            if im.mode in ("RGBA", "LA") or "transparency" in im.info:
+                rgba = im.convert("RGBA")
+                im = Image.new("RGB", rgba.size, "white")
+                im.paste(rgba, mask=rgba.getchannel("A"))
+            return im.convert("RGB")
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, SyntaxError) as e:
+        raise ValueError("無法讀取圖片，請使用有效的 JPG、PNG 或 WebP。") from e
+
+
+def jpeg(im, limit=2048):
+    buf = io.BytesIO()
+    im = im.copy()
+    im.thumbnail((limit, limit), Image.Resampling.LANCZOS)
+    im.save(buf, "JPEG", quality=93 if limit > 500 else 87, optimize=True)
+    return buf.getvalue()
+
+
+def uploaded(key="photo"):
+    f = request.files.get(key)
+    if not f:
+        raise ValueError("請先選擇照片。")
+    return picture(f.read(25 * MB + 1))
+
+
+def clean(obj):
+    if not isinstance(obj, dict):
+        raise ValueError("姿勢資料格式有誤。")
+    row = {}
+    for key, n in (("name", 80), ("category", 12), ("description", 1600), ("prompt", 3000)):
+        s = obj.get(key)
+        if not isinstance(s, str) or not s.strip() or len(s) > n:
+            raise ValueError("請填妥名稱、分類、中文描述及動作提示詞，並確認長度。")
+        row[key] = s.strip()
+    if row["category"] == "臥姿":  # earlier databases and ZIP exports
+        row["category"] = "躺姿"
+    if row["category"] not in CATEGORIES:
+        raise ValueError("請選擇分類。")
+    tags = obj.get("tags", [])
+    if not isinstance(tags, list) or len(tags) > 16 or any(not isinstance(t, str) or len(t) > 32 for t in tags):
+        raise ValueError("標籤限 16 組，每組最多 32 字。")
+    row["tags"] = list(dict.fromkeys(t.strip() for t in tags if t.strip()))
+    row["favorite"] = obj.get("favorite") is True
+    return row
+
+
+def db():
+    if "db" not in g:
+        g.db = sqlite3.connect(app.config["DATABASE"], timeout=30)
+        g.db.row_factory = sqlite3.Row
+    return g.db
+
+
+@app.teardown_appcontext
+def close_db(_):
+    if con := g.pop("db", None):
+        con.close()
+
+
+def pack(obj):
+    return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+
+
+def add_record(con, raw, im, fields, source, points=None):
+    ident = hashlib.sha256(raw).hexdigest()
+    points = points if points is not None else detect(im)
+    cursor = con.execute(
+        "INSERT OR IGNORE INTO poses(id,fields,source,points,photo,thumb) VALUES(?,?,?,?,?,?)",
+        (ident, pack(clean(fields)), source, pack(points), raw, jpeg(im, 470)))
+    return ident, cursor.rowcount
+
+
+def setup():
+    path = Path(app.config["DATABASE"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(path, timeout=30)) as con, con:
+        con.execute("CREATE TABLE IF NOT EXISTS poses(seq INTEGER PRIMARY KEY AUTOINCREMENT,"
+                    "id TEXT UNIQUE NOT NULL, fields TEXT, source TEXT, points TEXT, photo BLOB, thumb BLOB)")
+        con.execute("CREATE TABLE IF NOT EXISTS info(k TEXT PRIMARY KEY)")
+        if con.execute("SELECT 1 FROM info WHERE k='seeded'").fetchone():
+            return
+        rows = json.loads((ROOT / "assets/poses.json").read_text("utf-8"))
+        for i, row in reversed(list(enumerate(rows, 1))):
+            im = picture((ROOT / f"assets/{i}.jpg").read_bytes())
+            add_record(con, jpeg(im), im, dict(zip(("name", "category", "tags", "description", "prompt"), row)), "示意")
+        con.execute("INSERT INTO info VALUES('seeded')")
+
+
+@app.before_request
+def local_only():
+    if request.headers.get("Sec-Fetch-Site") == "cross-site":
+        abort(403)
+    if request.method not in ("GET", "HEAD"):
+        if request.headers.get("X-Posefolio") != "1" or request.headers.get("Origin", request.host_url[:-1]) != request.host_url[:-1]:
+            abort(403)
+        if request.path != "/api/restore" and (request.content_length or 0) > 55 * MB:
+            abort(413)
+
+
+@app.after_request
+def protect(r):
+    r.headers["Cache-Control"] = "no-store" if request.path.startswith("/api") or request.path == "/report" else "no-cache"
+    r.headers["X-Content-Type-Options"] = "nosniff"
+    r.headers["Content-Security-Policy"] = ("default-src 'self'; img-src 'self' blob: data:; "
+                                            "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; "
+                                            "object-src 'none'; base-uri 'none'; form-action 'self'")
+    r.headers["Referrer-Policy"] = "no-referrer"
+    return r
+
+
+@app.errorhandler(Exception)
+def fail(e):
+    if isinstance(e, HTTPException):
+        return jsonify(error={404: "找不到這筆資料，請重新整理。", 413: "檔案過大。", 403: "請從本機程式操作。"}.get(e.code, "請檢查請求格式。")), e.code
+    if isinstance(e, requests.RequestException):
+        return jsonify(error="無法連線至 Krea。若已送出，請先檢查任務，避免重複計費。"), 502
+    if isinstance(e, (json.JSONDecodeError, zipfile.BadZipFile, UnicodeError)):
+        return jsonify(error="檔案格式有誤或已損毀。"), 400
+    if isinstance(e, (ValueError, krea.KreaError)):
+        return jsonify(error=str(e)), 400
+    app.logger.error("Unexpected error: %s", type(e).__name__)
+    return jsonify(error="處理失敗，請檢查本機檔案、模型與可用空間。"), 500
+
+
+@app.get("/")
+def home():
+    return app.send_static_file("index.html")
+
+
+def report_path():
+    return Path(app.config["DATABASE"]).parent / "reports" / "Posefolio-v0.2.0.html"
+
+
+@app.get("/report")
+def report():
+    path = report_path()
+    if not path.is_file():
+        abort(404)
+    # The offline report contains no image data. Show current thumbnails only on loopback.
+    ids = {row[0] for row in db().execute("SELECT id FROM poses")}
+    def thumbnail(match):
+        ident = match[1]
+        if ident not in ids:
+            return ""
+        return (f'<a href="/api/poses/{ident}/photo" target="_blank" rel="noopener">'
+                f'<img src="/api/poses/{ident}/thumb" loading="lazy" alt="查看圖庫照片"></a>')
+    return re.sub(r"<!--photo:([a-f0-9]{64})-->", thumbnail, path.read_text("utf-8"))
+
+
+@app.get("/api/library")
+def library():
+    rows = [dict(clean(json.loads(row["fields"])), id=row["id"], source=row["source"])
+            for row in db().execute("SELECT id,fields,source FROM poses ORDER BY seq DESC")]
+    return jsonify(poses=rows, categories=CATEGORIES, hasKey=bool(os.getenv("KREA_API_KEY")),
+                   version="0.2.0", dualReady=local_vlm.installed(), hasReport=report_path().is_file())
+
+
+def lookup(ident, cols):
+    row = db().execute("SELECT " + cols + " FROM poses WHERE id=?", (ident,)).fetchone()
+    if not row:
+        abort(404)
+    return row
+
+
+@app.get("/api/poses/<ident>/<kind>")
+def media(ident, kind):
+    if kind == "points":
+        return jsonify(json.loads(lookup(ident, "points")[0]))
+    if kind not in ("photo", "thumb"):
+        abort(404)
+    return send_file(io.BytesIO(lookup(ident, kind)[0]), mimetype="image/jpeg", download_name="pose.jpg")
+
+
+@app.post("/api/analyze")
+@app.post("/api/poses/<ident>/analyze")
+def analyze(ident=None):
+    if ident is None:
+        im = uploaded()
+        ident = hashlib.sha256(jpeg(im)).hexdigest()
+    else:
+        im = picture(lookup(ident, "photo")[0])
+    start = time.monotonic()
+    points = detect(im)
+    draft = describe(points, im.size, image=im)
+    model = request.form.get("model", "").strip()
+    evidence = None
+    if model == "@dual":
+        evidence = dict(jointName=draft["name"], jointCategory=draft["category"],
+                        model=local_vlm.MODEL, conflict=True, fallback=True)
+        try:
+            visual, device = local_vlm.analyze_visual(im)
+            result, trace = combine(draft, visual)
+            if result["name"]:
+                result = dict(clean(result), note="請對照原圖核對道具、表情與遮擋部位。")
+            draft = result
+            evidence.update(trace, visual=visual, device=device, fallback=False)
+        except local_vlm.VisionError as exc:
+            evidence.update(reason=str(exc))
+            draft["note"] = "本次只採用 RTMPose，未使用視覺模型的推估。"
+        evidence["seconds"] = round(time.monotonic()-start, 1)
+    elif model:
+        try:
+            draft = dict(clean(detailed(im, model)), note="已透過 Ollama 描述，請核對手腳與道具。")
+        except (requests.RequestException, KeyError, ValueError, TypeError):
+            draft["note"] = "Ollama 未回傳有效結果，已改用關節推估。請核對後再儲存。"
+    exists = bool(db().execute("SELECT 1 FROM poses WHERE id=?", (ident,)).fetchone())
+    return jsonify(draft=draft, points=points, exists=exists, id=ident, evidence=evidence)
+
+
+@app.post("/api/poses")
+def create():
+    im = uploaded()
+    fields = clean(json.loads(request.form.get("fields", "")))
+    with db() as con:
+        ident, count = add_record(con, jpeg(im), im, fields, "匯入")
+    return jsonify(id=ident, added=bool(count))
+
+
+@app.put("/api/poses/<ident>")
+def update(ident):
+    data = request.get_json()
+    fields = clean(data)
+    points = None
+    if data.get("refreshPoints") is True:
+        points = pack(detect(picture(lookup(ident, "photo")[0])))
+    with db() as con:
+        if not con.execute("UPDATE poses SET fields=?,points=COALESCE(?,points) WHERE id=?",
+                           (pack(fields), points, ident)).rowcount:
+            abort(404)
+    return jsonify(ok=True)
+
+
+@app.delete("/api/poses/<ident>")
+def delete(ident):
+    with db() as con:
+        if not con.execute("DELETE FROM poses WHERE id=?", (ident,)).rowcount:
+            abort(404)
+    return jsonify(ok=True)
+
+
+@app.get("/api/backup")
+def backup():
+    buf = tempfile.SpooledTemporaryFile(max_size=20 * MB)
+    items = []
+    with zipfile.ZipFile(buf, "w") as z:
+        for row in db().execute("SELECT id,fields,source,photo FROM poses ORDER BY seq"):
+            z.writestr(row["id"] + ".jpg", row["photo"])
+            items.append(dict(clean(json.loads(row["fields"])), id=row["id"], source=row["source"]))
+        z.writestr("library.json", pack(dict(version=1, poses=items)))
+    buf.seek(0)
+    return send_file(buf, mimetype="application/zip", as_attachment=True, download_name="Posefolio.zip")
+
+
+@app.post("/api/restore")
+def restore():
+    f = request.files.get("backup")
+    if not f:
+        raise ValueError("請選擇備份檔。")
+    count = changed = 0
+    # Python 3.10's SpooledTemporaryFile supports seek() but lacks seekable().
+    if isinstance(f.stream, tempfile.SpooledTemporaryFile) and not hasattr(f.stream, "seekable"):
+        f.stream.seekable = lambda: True
+    with zipfile.ZipFile(f.stream) as z, db() as con:
+        names = set(z.namelist())
+        if sum(o.file_size for o in z.infolist()) > 512 * MB or "library.json" not in names or z.getinfo("library.json").file_size > 24 * MB:
+            raise ValueError("請選擇 512 MB 以內的 Posefolio 備份。")
+        data = json.loads(z.read("library.json"))
+        if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("poses"), list):
+            raise ValueError("不支援的資料庫版本。")
+        seen = set()
+        for item in data["poses"]:
+            fields = clean(item)
+            ident = item.get("id", "")
+            if not isinstance(ident, str) or not re.fullmatch("[a-f0-9]{64}", ident) or ident in seen:
+                raise ValueError("備份識別碼有誤。")
+            seen.add(ident)
+            fn = ident + ".jpg"
+            if fn not in names or z.getinfo(fn).file_size > 25 * MB:
+                raise ValueError("備份內的照片有誤。")
+            raw = z.read(fn)
+            if hashlib.sha256(raw).hexdigest() != ident or not raw.startswith(b"\xff\xd8"):
+                raise ValueError("備份照片與識別碼不符。")
+            if con.execute("SELECT 1 FROM poses WHERE id=?", (ident,)).fetchone():
+                if request.form.get("overwrite") == "1":
+                    con.execute("UPDATE poses SET fields=? WHERE id=?", (pack(fields), ident))
+                    changed += 1
+                continue
+            im = picture(raw)
+            _, added = add_record(con, raw, im, fields, "示意" if item.get("source") == "示意" else "匯入")
+            count += added
+    return jsonify(added=count, changed=changed, skipped=len(seen)-count-changed)
+
+
+def api_key():
+    key = (request.headers.get("X-Krea-Key") or os.getenv("KREA_API_KEY", "")).strip()
+    if not key or not re.fullmatch(r"[!-~]{1,1024}", key):
+        raise ValueError("請先在設定填入有效的 Krea API 金鑰。")
+    return key
+
+
+@app.post("/api/<any(bundle,generate):action>")
+def compose(action):
+    prompt = request.form.get("prompt", "").strip()
+    if not prompt or len(prompt) > 9000:
+        raise ValueError("提示詞長度需在 1 到 9000 字之間。")
+    imgs = [("person", jpeg(uploaded()))]
+    if pose_id := request.form.get("reference"):
+        imgs.append(("pose", lookup(pose_id, "photo")[0]))
+    if "outfit" in request.files:
+        imgs.append(("outfit", jpeg(uploaded("outfit"))))
+    if action == "bundle":
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            for i, (name, img) in enumerate(imgs, 1):
+                z.writestr(f"{i}-{name}.jpg", img)
+            z.writestr("prompt.txt", prompt)
+        buf.seek(0)
+        return send_file(buf, mimetype="application/zip", as_attachment=True, download_name="pose-kit.zip")
+    if request.form.get("consent") != "yes":
+        raise ValueError("請先確認要送交 Krea 的照片。")
+    return jsonify(job=krea.start(api_key(), [pic for _, pic in imgs], prompt))
+
+
+@app.post("/api/jobs/<job>")
+def check(job):
+    data = krea.poll(api_key(), job)
+    if data is None:
+        return jsonify(pending=True)
+    im = picture(data, limit=4096)
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    buf.seek(0)
+    return send_file(buf, mimetype="image/png", download_name="result.png")
+
+
+if __name__ == "__main__":
+    from werkzeug.serving import make_server
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--open", action="store_true")
+    args = parser.parse_args()
+    url = f"http://127.0.0.1:{args.port}/"
+    if args.open:
+        try:
+            if requests.get(url + "api/library", timeout=2).json().get("categories") == list(CATEGORIES):
+                webbrowser.open(url)
+                raise SystemExit
+        except (requests.RequestException, AttributeError):
+            pass
+    setup()
+    logging.getLogger("werkzeug").setLevel(logging.ERROR)
+    server = make_server("127.0.0.1", args.port, app, threaded=True)
+    print("Posefolio  " + url + "   (Ctrl+C to stop)", flush=True)
+    if args.open:
+        threading.Timer(.4, webbrowser.open, args=(url,)).start()
+    server.serve_forever()

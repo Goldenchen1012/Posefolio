@@ -1,0 +1,17 @@
+﻿Posefolio v0.2.0  ／  Windows x64
+雙擊「下載模型.cmd」可安裝並驗證所有模型和引擎。
+若要手動補齊兩個 GGUF，請保留原檔名，將兩個檔案放在 data\vision 內，再雙擊「下載模型.cmd」檢查並補齊引擎。
+
+Qwen3VL-2B-Instruct-Q4_K_M.gguf
+https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF/resolve/52d6c8ffea26cc873ac5ad116f8631268d7eb503/Qwen3VL-2B-Instruct-Q4_K_M.gguf?download=true
+1,107,409,952 bytes
+SHA-256  089d75c52f4b7ffc56ba998ffc50aae89fcafc755f9e7208aacca281dca6c2ae
+
+mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf
+https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF/resolve/52d6c8ffea26cc873ac5ad116f8631268d7eb503/mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf?download=true
+445,053,216 bytes
+SHA-256  f9a68fabba69c3b81e153367b2c7521030b0fa8bb0de400c9599c8e6725f9c82
+
+llama.cpp  b13759  ／  Vulkan x64
+https://github.com/ggml-org/llama.cpp/releases/tag/b13759
+如需手動補齊引擎，下載 llama-b13759-bin-win-vulkan-x64.zip 到 data\vision，保留 ZIP 並執行「下載模型.cmd」。

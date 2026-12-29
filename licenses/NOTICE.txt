@@ -1,0 +1,41 @@
+﻿Posefolio v0.2.0  ／  套件與來源
+
+Python 3.13.12 Windows x64 embeddable package
+https://www.python.org/downloads/release/python-31312/
+See python/LICENSE.txt. The module search path uses the packaged dependencies and app directory.
+
+Qwen3-VL-2B-Instruct-GGUF Q4_K_M + mmproj Q8_0  (Full or optional download)
+https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF/tree/52d6c8ffea26cc873ac5ad116f8631268d7eb503
+Apache 2.0, see models/LICENSE-Apache-2.0.txt.
+
+OpenMMLab RTMPose-S (both packages)
+See models/README.md and models/LICENSE-Apache-2.0.txt.
+
+llama.cpp b13759 (Full or optional download)
+https://github.com/ggml-org/llama.cpp/releases/tag/b13759
+See licenses/llama.cpp-LICENSE.txt and data/vision/b13759/LICENSE-LLVM-OpenMP.
+
+Python packages (wheel metadata and license files in python/packages)
+https://pypi.org/project/Flask/3.1.3/
+https://pypi.org/project/requests/2.34.2/
+https://pypi.org/project/pillow/12.2.0/
+https://pypi.org/project/onnxruntime/1.23.2/
+https://pypi.org/project/numpy/2.2.6/
+https://pypi.org/project/blinker/1.9.0/
+https://pypi.org/project/certifi/2026.11.20/
+https://pypi.org/project/charset-normalizer/3.5.3/
+https://pypi.org/project/click/8.5.1/
+https://pypi.org/project/idna/3.22/
+https://pypi.org/project/itsdangerous/2.2.0/
+https://pypi.org/project/Jinja2/3.1.6/
+https://pypi.org/project/MarkupSafe/3.0.4/
+https://pypi.org/project/urllib3/2.8.1/
+https://pypi.org/project/Werkzeug/3.1.9/
+https://pypi.org/project/coloredlogs/15.0.2/
+https://pypi.org/project/flatbuffers/26.12.11/
+https://pypi.org/project/packaging/26.4/
+https://pypi.org/project/protobuf/7.37.1/
+https://pypi.org/project/sympy/1.14.0/
+https://pypi.org/project/humanfriendly/10.1/
+https://pypi.org/project/mpmath/1.3.0/
+https://pypi.org/project/pyreadline3/3.8.1/

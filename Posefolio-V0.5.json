@@ -1,0 +1,44 @@
+{
+  "pose": [
+    {
+      "label": "跪姿倚靠椅背 · 344627",
+      "prompt": "Kneel on both knees with the shins folded back. Lean forward in three-quarter profile, brace one palm on the floor and rest the other hand on the back of a chair. Turn the head over the shoulder to look into the camera."
+    },
+    {
+      "label": "側躺倚桌 · 4f19fa",
+      "prompt": "Recline on one side on a broad wooden tabletop, knees loosely bent, forearms folded close to the chest, head lifted slightly toward the camera, a coffee cup within reach."
+    },
+    {
+      "label": "晾衣互動＋面部特寫 · 36437f",
+      "prompt": "Stand in profile with both arms raised to adjust laundry on a hanger. Turn back toward the camera with a candid smile, the hanger near the face. Keep a single continuous view."
+    },
+    {
+      "label": "微笑持噴霧瓶 · 463b0e",
+      "prompt": "Stand with both elbows bent near the torso, gently holding one small spray bottle in both hands beside one shoulder. Tilt the head to the opposite side, eyes closed with a relaxed smile."
+    },
+    {
+      "label": "咬布條特寫 · dafb6f",
+      "prompt": "Look straight into the lens with a playful smile, lifting a narrow white fabric ribbon with one hand and lightly holding it between the front teeth."
+    },
+    {
+      "label": "掀簾微笑 · 25bd83",
+      "prompt": "Stand with the torso slightly turned. Spread both arms, drawing the two edges of a curtain apart at waist level. Lift the chin, close the eyes and smile."
+    },
+    {
+      "label": "晾衣側身 · 6e6f9f",
+      "prompt": "Stand in full profile with feet close together, reach both arms up and forward to hang laundry on a clothesline, chin lifted and eyes following the hands."
+    },
+    {
+      "label": "舉手遮陽 · ec3592",
+      "prompt": "Lift both arms overhead with hands apart and elbows slightly bent. Support a light cloth for shade, tip the head back and close the eyes, keeping shoulders relaxed."
+    },
+    {
+      "label": "雙手舉高望側 · 8c4f3a",
+      "prompt": "Face forward with arms lifted wide, holding opposite ends of a cloth overhead, elbows softly bent. Turn the head to the side and gaze into the distance."
+    },
+    {
+      "label": "聞衣微笑 · 5dccbd",
+      "prompt": "Cup a folded piece of fresh white laundry in both hands just beneath the nose, lower the chin slightly and smile with eyes closed as if taking in the scent."
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+Use case: photorealistic-natural
+Asset type: ONE panoramic photographic contact sheet for a fashion pose reference library. Exactly FIVE equal vertical columns by TWO equal horizontal rows, ten separate portrait photos of equal size, touching edge to edge. Overall landscape 2:1 wide aspect ratio. No gaps, no margins, no dividers, no type, no page borders. The cuts must be at 20%, 40%, 60%, 80% width and at exactly 50% height.
+Art direction: luminous analog Japanese magazine photography, fashionable adult East Asian women aged 28-35, fully clothed in different modest opaque contemporary summer dresses or layered casual daywear, natural black or chestnut hair with varied styling. Sunlit linen, warm ivory walls, wood furniture, soft blue skies, muted sage, occasional terracotta. Subtle film grain, natural window light, clean, bright, candid, elegant. Realistic human joints and hands, center each different pose inside its own rectangle. Each frame has one adult woman, no one crosses the panel boundaries. Vary distance of camera, capture full pose specified. 
+TOP ROW, left to right:
+1. Full body in profile kneeling on both knees on the floor next to a wooden chair. One hand braced on floor and one on chair back, turning to look at us. Long cream dress.
+2. Reclining on her side curled up along a broad low timber platform with a coffee cup in front, both hands tucked at chest, head lifted toward lens. Pale blue clothes.
+3. Standing, hanging laundry with both hands raised and smiling at camera through a hanger, outdoors. Medium view, pale white shirt and blue jeans.
+4. Half portrait in kitchen, smiling eyes closed with head tilted, holding a small spray bottle near shoulder with two hands. Peach cotton shirt.
+5. Extreme facial portrait meeting the camera with a playful look, gently biting a narrow white fabric ribbon.
+BOTTOM ROW, left to right:
+6. Standing opening two white draped curtains with hands spread on either side, eyes closed smile, slight turn. Olive green linen dress.
+7. Full body side profile standing at clothesline reaching up to hang laundry, ankle length skirt in the sun. 
+8. Low angle against blue sky both arms stretched far up lifting a white cloth for shade, chin tilted up, eyes closed. Sleeveless blue dress.
+9. Front-facing woman in a rust-orange dress, arms raised holding both ends of a light fabric overhead, turning her head to gaze to the right in thought, green background.
+10. Intimate head and shoulders view, eyes closed, smiling, holding folded fresh white laundry with both hands up to the nose, smelling the clean cotton.
+No captions, numbers, logos, watermark, or writing anywhere. Exactly ten pictures in a rigid 5 by 2 grid.
