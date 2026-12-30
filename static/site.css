@@ -184,12 +184,31 @@ hr{border:0;border-top:1px solid var(--line);margin:23px 0}
 #evidence summary:before{content:"＋"}
 #evidence details[open] summary:before{content:"－"}
 #report{font-size:13px;text-underline-offset:3px}
-.formrow{display:grid;grid-template-columns:minmax(0,1fr) 94px;gap:12px}
+.formrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(119px,35%);gap:12px}
 .formrow .field{margin:0}
+.categoryHead{display:flex;justify-content:space-between;align-items:baseline;gap:4px}
+#newCategory{min-height:0;font-weight:500;font-size:12px}
+#visualSuggestions{background:#f4f8f3;border:1px solid #ccdece;border-radius:10px;padding:12px 13px;margin-top:12px;font-size:13px}
+#visualSuggestions strong{color:var(--green)}
+#visualChoices{display:grid;gap:6px;margin:9px 0 6px}
+#visualChoices label{display:flex;align-items:center;gap:8px;padding:8px 10px;background:white;border:1px solid var(--line);border-radius:7px;cursor:pointer}
+#visualChoices label:has(:checked){background:#e4f0e7;border-color:#86ac95;color:var(--dark)}
+#visualChoices span{overflow-wrap:anywhere;min-width:0}
+#visualChoices small{white-space:nowrap;flex:none}
+#chips button.longCategory{max-width:100%;flex:0 1 auto;padding-inline:10px;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:640px){#chips button.longCategory{grid-column:1/-1;justify-self:start}}
 #looks{margin-top:16px;border:1px solid #e4e8e2;border-radius:10px;padding:4px 14px 14px;background:#fafbf9}
 #looks summary{font-weight:650;color:#42554a}
 #looks .lookNote{display:block;margin:-4px 0 10px}
-#looks .field:not(:first-of-type){margin-top:12px}
+#looks .field{margin-top:12px}
+.syncOptions{flex-wrap:wrap;padding:9px 11px;background:var(--soft);border-radius:8px;color:var(--green)}
+.syncOptions .check{font-weight:600}
+.syncOptions small{line-height:1.4}
+.promptHead{display:flex;align-items:baseline;gap:4px 8px;flex-wrap:wrap}
+.promptHead small{margin-left:auto;color:var(--green);font-weight:400;line-height:1.45}
+.promptHead small.error{color:#904931;overflow-wrap:anywhere}
+.promptHead button.link{min-height:20px;text-decoration:underline}
+.field [aria-busy=true]{background:#f6faf7;border-color:#b5d2bc}
 .lookMeta{display:block;margin-top:4px;color:#8a938d;font-size:12px}
 .compare{display:flex;gap:14px}
 .compare figure{flex:1;min-width:0}

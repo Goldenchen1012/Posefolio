@@ -1,6 +1,8 @@
 """Combine independent image observations and RTMPose geometry without saved labels."""
 import re
 
+from looks import FIELDS as LOOK_FIELDS
+
 POSTURE = {
     "站姿": ("站立", "stand upright"),
     "坐姿": ("坐在支撐面上", "sit on a stable surface"),
@@ -77,11 +79,38 @@ def choose_category(joints, visual):
     return j, "保留關節推估的體位，請核對支撐位置。"
 
 
+def visual_choices(visual):
+    """Editable titles from the visual model alone, including a portrait crop when applicable."""
+    category = visual["category"]
+    title = visual.get("name")
+    title = title.strip() if isinstance(title, str) else ""
+    title = title.replace("+", "＋")
+    # Keep the model's action but never attach a contradictory category to it.
+    _, sep, action = title.partition("＋")
+    if not sep:
+        action = title.removeprefix(category)
+    action = re.sub(r"^(?:站立|站姿|坐姿|半身|特寫|跪姿|蹲姿|躺姿)", "", action).strip(" 、，。＋")
+    if not action or len(action) > 24 or any(c in action for c in "\r\n"):
+        action = next((visual[k] for k in ("hands", "gaze", "expression")
+                       if visual.get(k) not in (None, "", "不明", "平靜")), "")
+
+    def choice(cat):
+        return {"category": cat, "name": cat + ("＋" + action if action else "")}
+
+    options = [choice(category)]
+    framing = visual["framing"]
+    if framing in ("半身", "特寫") and framing != category:
+        options.append(choice(framing))
+    return options
+
+
 def combine(joints, visual):
     """Return an editable bilingual draft and a trace of which evidence was used."""
     category, reason = choose_category(joints, visual)
     conflict = category != visual["category"] or category != joints["category"]
     base = dict(joints)
+    # Keep appearance separate from the action, even when the pose needs manual review.
+    base.update({key: visual[key] for key in LOOK_FIELDS if visual.get(key)})
     if category == "站姿" and joints["category"] == "半身":
         base.update(category=category, name=base["name"].replace("半身","站姿"),
                     description="站立，"+base["description"], prompt="stand upright, "+base["prompt"])
@@ -156,8 +185,4 @@ def combine(joints, visual):
         title += "＋" + extra_names[0]
     base.update(name=title, tags=list(dict.fromkeys(tags))[:16],
                 description="，".join(zh)+"。", prompt=", ".join(en))
-    # Appearance, outfit and scene describe the photo, never the portable pose prompt.
-    for key in ("subject","subjectPrompt","outfit","outfitPrompt","sceneNote","scenePrompt"):
-        if visual.get(key):
-            base[key] = visual[key]
     return base, dict(conflict=conflict, reason=reason)

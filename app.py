@@ -22,7 +22,7 @@ from werkzeug.exceptions import HTTPException
 
 import krea
 import local_vlm
-from fusion import combine
+from fusion import combine, visual_choices
 from recognize import CATEGORIES, ROOT, describe, detailed, detect
 
 app = Flask(__name__)
@@ -77,8 +77,8 @@ def clean(obj):
         row[key] = s.strip()
     if row["category"] == "臥姿":  # earlier databases and ZIP exports
         row["category"] = "躺姿"
-    if row["category"] not in CATEGORIES:
-        raise ValueError("請選擇分類。")
+    if row["category"] == "全部" or not row["category"].isprintable():
+        raise ValueError("請輸入有效的分類名稱。「全部」保留給圖庫篩選使用。")
     tags = obj.get("tags", [])
     if not isinstance(tags, list) or len(tags) > 16 or any(not isinstance(t, str) or len(t) > 32 for t in tags):
         raise ValueError("標籤限 16 組，每組最多 32 字。")
@@ -204,7 +204,9 @@ def report():
 def library():
     rows = [dict(clean(json.loads(row["fields"])), id=row["id"], source=row["source"])
             for row in db().execute("SELECT id,fields,source FROM poses ORDER BY seq DESC")]
-    return jsonify(poses=rows, categories=CATEGORIES, hasKey=bool(os.getenv("KREA_API_KEY")),
+    # Discover saved custom categories from the records, including restored ZIP backups.
+    categories = list(dict.fromkeys([*CATEGORIES, *(row["category"] for row in rows)]))
+    return jsonify(poses=rows, categories=categories, hasKey=bool(os.getenv("KREA_API_KEY")),
                    version="0.2.0", dualReady=local_vlm.installed(), hasReport=report_path().is_file())
 
 
@@ -222,6 +224,19 @@ def media(ident, kind):
     if kind not in ("photo", "thumb"):
         abort(404)
     return send_file(io.BytesIO(lookup(ident, kind)[0]), mimetype="image/jpeg", download_name="pose.jpg")
+
+
+@app.post("/api/translate")
+def translate():
+    if (request.content_length or 0) > 24 * 1024:
+        abort(413)
+    body = request.get_json()
+    if not isinstance(body, dict):
+        raise ValueError("請提供要翻譯的欄位與文字。")
+    try:
+        return jsonify(english=local_vlm.translate(body.get("field"), body.get("text")))
+    except local_vlm.VisionError as exc:
+        return jsonify(error=str(exc)), 503
 
 
 @app.post("/api/analyze")
@@ -246,7 +261,7 @@ def analyze(ident=None):
             if result["name"]:
                 result = dict(clean(result), note="請對照原圖核對道具、表情與遮擋部位。")
             draft = result
-            evidence.update(trace, visual=visual, device=device, fallback=False)
+            evidence.update(trace, visual=visual, choices=visual_choices(visual), device=device, fallback=False)
         except local_vlm.VisionError as exc:
             evidence.update(reason=str(exc))
             draft["note"] = "本次只採用 RTMPose，未使用視覺模型的推估。"
@@ -395,7 +410,8 @@ if __name__ == "__main__":
     url = f"http://127.0.0.1:{args.port}/"
     if args.open:
         try:
-            if requests.get(url + "api/library", timeout=2).json().get("categories") == list(CATEGORIES):
+            categories = requests.get(url + "api/library", timeout=2).json().get("categories", [])
+            if categories[:len(CATEGORIES)] == list(CATEGORIES):
                 webbrowser.open(url)
                 raise SystemExit
         except (requests.RequestException, AttributeError):

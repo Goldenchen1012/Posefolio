@@ -6,6 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app
+import looks
 
 
 def fake_start(key, images, prompt):
@@ -22,8 +23,9 @@ if __name__ == "__main__":
         app.setup()
         app.local_vlm.installed = lambda: True
         app.local_vlm.analyze_visual = lambda image: (dict(
-            category="坐姿", observation="坐在椅子上，手拿噴霧瓶。", framing="半身", support="椅凳",
-            limbs="不明", hands="持物", prop="噴霧瓶", gaze="直視鏡頭", expression="不明"), "測試")
+            category="坐姿", name="坐姿＋直視鏡頭", observation="坐在椅子上，手拿噴霧瓶。", framing="半身", support="椅凳",
+            limbs="不明", hands="持物", prop="噴霧瓶", gaze="直視鏡頭", expression="不明",
+            **looks.build({"gender":"女性","hair":"長髮"})), "測試")
         app.krea.start = fake_start
         app.krea.poll = lambda *args: (app.ROOT / "assets/2.jpg").read_bytes()
         server = make_server("127.0.0.1", 0, app.app, threaded=True)

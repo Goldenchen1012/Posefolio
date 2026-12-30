@@ -2,16 +2,16 @@
 
 The vision models only pick values from OPTIONS; Chinese and English sentences are
 assembled here so a small model cannot invent long or contradictory descriptions.
-Pose prompts stay separate: these fields describe the photo, not the pose.
+The appearance preset is a creative choice, separate from visual observations.
 """
 from collections import OrderedDict
 
 UNKNOWN = "不明"
+# Prompt defaults only. These are never inferred from the photo.
+SUBJECT_PRESET = ("22–26歲，日本人，白皙透光", "aged 22-26, Japanese, fair and luminous skin")
+
 OPTIONS = OrderedDict([
     ("gender", ("女性", "男性", "不明")),
-    ("age", ("18–25", "26–35", "36–45", "46 以上", "不明")),
-    ("look", ("東亞", "東南亞", "南亞", "白人", "黑人", "中東", "拉丁裔", "不明")),
-    ("skin", ("白皙", "自然膚色", "小麥色", "深膚色", "不明")),
     ("hair", ("短髮", "鮑伯頭", "中長髮", "長髮", "及腰長髮", "馬尾", "雙馬尾", "丸子頭",
               "編髮", "盤髮", "不明")),
     ("texture", ("直髮", "微捲", "大波浪", "捲髮", "不明")),
@@ -32,11 +32,6 @@ OPTIONS = OrderedDict([
 
 EN = {
     "gender": {"女性": "female", "男性": "male"},
-    "age": {"18–25": "aged 18-25", "26–35": "aged 26-35", "36–45": "aged 36-45", "46 以上": "over 46"},
-    "look": {"東亞": "East Asian", "東南亞": "Southeast Asian", "南亞": "South Asian",
-             "白人": "Caucasian", "黑人": "Black", "中東": "Middle Eastern", "拉丁裔": "Latina"},
-    "skin": {"白皙": "fair skin", "自然膚色": "natural skin tone", "小麥色": "tanned skin",
-             "深膚色": "deep brown skin"},
     "hair": {"短髮": "short hair", "鮑伯頭": "a bob haircut", "中長髮": "shoulder-length hair",
              "長髮": "long hair", "及腰長髮": "waist-length hair", "馬尾": "hair in a ponytail",
              "雙馬尾": "twin tails", "丸子頭": "hair in a bun", "編髮": "braided hair",
@@ -71,8 +66,7 @@ EN = {
 }
 
 GUIDE = (
-    "另外依畫面如實標注人物與場景：gender 性別；age 只給成年人區間，有未成年跡象選不明；"
-    "look 外觀特徵；skin 膚色；hair 髮型、texture 捲直、hairColor 髮色；makeup 妝容；"
+    "另外依畫面標注 gender 性別、hair 髮型、texture 捲直、hairColor 髮色、makeup 妝容、"
     "accessory 最明顯的一件飾品，沒有飾品選無；outfit 服裝類型、outfitColor 主色、material 材質，"
     "完全沒穿衣服選裸身，只圍毛巾選毛巾；place 室內或戶外、scene 場景類型、light 光線、angle 拍攝角度、"
     "tone 色調。看不清楚或沒有合適選項時選不明，不要猜測。")
@@ -84,16 +78,16 @@ def _en(key, value):
     return EN.get(key, {}).get(value, "")
 
 
+def subject_prefix(gender):
+    zh, en = SUBJECT_PRESET
+    if gender in EN["gender"]:
+        return f"{gender}，{zh}", f"{EN['gender'][gender]}, {en}"
+    return zh, en
+
+
 def _subject(row):
-    zh, en = [], []
-    row = dict(row)
-    if row.get("look") == "黑人" and row.get("skin") == "白皙":  # 2B model often contradicts itself
-        row["skin"] = UNKNOWN
-    for key, fmt in (("gender", "{}"), ("age", "{}歲"), ("look", "{}"), ("skin", "{}")):
-        value = row.get(key, UNKNOWN)
-        if _en(key, value):
-            zh.append(fmt.format(value))
-            en.append(_en(key, value))
+    zh_prefix, en_prefix = subject_prefix(row.get("gender"))
+    zh, en = [zh_prefix], [en_prefix]
     hair_zh, hair_en = [], []
     color, texture, hair = row.get("hairColor", UNKNOWN), row.get("texture", UNKNOWN), row.get("hair", UNKNOWN)
     if _en("hairColor", color):
@@ -157,7 +151,7 @@ def _scene(row):
 
 
 def build(row):
-    """Return the six description fields; empty strings mean nothing could be confirmed."""
+    """Build editable appearance, clothing and scene fields for a new vision draft."""
     subject, subject_en = _subject(row)
     outfit, outfit_en = _outfit(row)
     scene, scene_en = _scene(row)
