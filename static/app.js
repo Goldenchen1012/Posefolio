@@ -68,6 +68,7 @@ function results(){
     if((favorites&&!p.favorite)||(kind&&p.category!==kind))return false;
     if(styleFilter&&!p.tags.some(t=>searchable(t)===styleFilter))return false;
     const text=searchable([p.name,p.description,...p.tags,p.category,p.prompt,p.source,
+      p.subject,p.outfit,p.sceneNote,
       ["斜倚","倚牆"].includes(p.category)?"倚靠":"",
       p.category==="彎腰"?"俯身 彎腰俯身":""].join(" "));
     return query.every(q=>text.includes(q));
@@ -91,6 +92,8 @@ function select(p){
   $("detail").disabled=!p;
   if(!p){$("chosen").textContent="請在圖庫選擇姿勢";return}
   const text=el("div");text.append(el("strong","",p.name),el("small","",p.description));
+  const look=[p.outfit,p.sceneNote].filter(Boolean).join(" · ");
+  if(look)text.append(el("small","lookMeta",look));
   $("chosen").append(thumbnail(p),text);
 }
 function card(p){
@@ -229,6 +232,8 @@ function showEvidence(e){
   if(e.visual){
     const v=e.visual;
     box.append(el("p","","Qwen3-VL　"+v.category+" · "+v.framing));
+    const look=[v.subject,v.outfit,v.sceneNote].filter(Boolean).join("；");
+    if(look)box.append(el("small","","外貌與場景　"+look));
     const detail=el("details");
     detail.append(el("summary","","查看視覺模型原始判讀"),el("p","",v.observation),
       el("small","","支撐與腿部　"+v.support+" · "+v.limbs),
@@ -239,7 +244,8 @@ function showEvidence(e){
   box.append(el("small","",e.reason));
 }
 function fill(item){
-  for(const field of ["name","tags","category","description","prompt"]){
+  for(const field of ["name","tags","category","description","prompt",
+    "subject","subjectPrompt","outfit","outfitPrompt","sceneNote","scenePrompt"]){
     editForm.elements[field].value=field==="tags"?(item.fields?.tags||[]).join("、"):item.fields?.[field]||"";
   }
   $("editPhoto").src=item.src;
@@ -381,6 +387,29 @@ $("save").onclick=async()=>{
 };
 
 $("manage").onclick=()=>$("data").showModal();
+$("backfill").onclick=async()=>{
+  const status=$("backfillStatus"),button=$("backfill");
+  if(!isDual())return toast("批次補齊需要先在設定套用「雙模型」辨識方式。");
+  const todo=poses.filter(p=>!p.subjectPrompt&&!p.outfitPrompt&&!p.scenePrompt);
+  if(!todo.length)return toast("所有照片都已標注外貌、服裝或場景。");
+  if(!confirm("將以本機雙模型重新辨識 "+todo.length+" 張照片，只補空白的外貌、服裝與場景欄位，不改動其他內容。開始？"))return;
+  button.disabled=true;let done=0,fail=0;
+  for(const [i,p] of todo.entries()){
+    status.textContent="補齊中 "+(i+1)+" / "+todo.length+"，可保持視窗開啟。";
+    try{
+      const form=new FormData();form.append("model","@dual");
+      const r=await api("poses/"+p.id+"/analyze",form),d=r.draft||{};
+      const merged={...p};
+      for(const k of ["subject","subjectPrompt","outfit","outfitPrompt","sceneNote","scenePrompt"])
+        if(!p[k]&&d[k])merged[k]=d[k];
+      if(merged.subjectPrompt||merged.outfitPrompt||merged.scenePrompt){
+        await api("poses/"+p.id,merged,"PUT");done++;
+      }
+    }catch(e){fail++}
+  }
+  status.textContent="已補齊 "+done+" 張"+(fail?"，"+fail+" 張失敗":"")+"。";
+  button.disabled=false;await load();
+};
 $("restore").onclick=()=>$("restoreFile").click();
 fileInput("restoreFile",async ([f])=>{
   const form=new FormData();form.append("backup",f);form.append("overwrite",$("overwrite").checked?"1":"0");

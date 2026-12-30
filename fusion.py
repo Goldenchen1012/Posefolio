@@ -156,4 +156,8 @@ def combine(joints, visual):
         title += "＋" + extra_names[0]
     base.update(name=title, tags=list(dict.fromkeys(tags))[:16],
                 description="，".join(zh)+"。", prompt=", ".join(en))
+    # Appearance, outfit and scene describe the photo, never the portable pose prompt.
+    for key in ("subject","subjectPrompt","outfit","outfitPrompt","sceneNote","scenePrompt"):
+        if visual.get(key):
+            base[key] = visual[key]
     return base, dict(conflict=conflict, reason=reason)

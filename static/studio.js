@@ -163,7 +163,12 @@ export function studio(photo){
     }
     if(use)lines.push("Use image 2 only for the pose and gesture. Do not copy the reference person's identity, outfit, or setting.");
     lines.push("Target pose: "+pose.prompt);
-    if(wear.value===KEEP[1])lines.push(wear.value);
+    const keep=wear.value===KEEP[1];
+    if($("useLook").checked){
+      if(pose.subjectPrompt)lines.push("Match the reference person's appearance: "+pose.subjectPrompt+".");
+      if(keep&&use&&pose.outfitPrompt)lines.push("Outfit from the reference image: "+pose.outfitPrompt+".");
+    }
+    if(keep)lines.push(wear.value);
     else if(wear.value===CLOTH[1])lines.push("Use only the outfit from image "+(use?3:2)+", matching its materials, colors and cut. Ignore that image's model and background.");
     else lines.push("Dress the person in "+(wear.value===CUSTOM[1]?$("custom").value.trim():wear.value)+".");
     if(nsfwValues.has(wear.value))lines.push(NSFW_NOTE);
@@ -172,11 +177,11 @@ export function studio(photo){
     $("prompt").value=lines.join("\n");
   }
   state.select=p=>{pose=p;compose()};
-  for(const id of ["custom","customScene","extra","useRef"])$(id).oninput=compose;
+  for(const id of ["custom","customScene","extra","useRef","useLook"])$(id).oninput=compose;
   $("reset").onclick=()=>{
     file("target",null);file("cloth",null);
     fill("all",KEEP[1]);catSel.value="all";store.del(LS_CAT);store.del(LS_WEAR);syncAge();
-    $("custom").value=$("extra").value=customScene.value="";$("useRef").checked=true;
+    $("custom").value=$("extra").value=customScene.value="";$("useRef").checked=true;$("useLook").checked=false;
     selectScene("original");
     compose();$("advanced").open=false;toast("已重設生圖選項");
   };
@@ -198,7 +203,7 @@ export function studio(photo){
     $("try").disabled=true;
     try{await useExample()}finally{$("try").disabled=false}
     $("result").close();selectOutfit("dress",BLUE_DRESS);
-    selectScene("original");$("useRef").checked=true;$("extra").value="";
+    selectScene("original");$("useRef").checked=true;$("useLook").checked=false;$("extra").value="";
     if(!state.example())toast("圖庫已移除此範例姿勢，請另選參考圖。");
     compose();$("studio").scrollIntoView({behavior:"smooth",block:"nearest"});
   };

@@ -186,6 +186,11 @@ hr{border:0;border-top:1px solid var(--line);margin:23px 0}
 #report{font-size:13px;text-underline-offset:3px}
 .formrow{display:grid;grid-template-columns:minmax(0,1fr) 94px;gap:12px}
 .formrow .field{margin:0}
+#looks{margin-top:16px;border:1px solid #e4e8e2;border-radius:10px;padding:4px 14px 14px;background:#fafbf9}
+#looks summary{font-weight:650;color:#42554a}
+#looks .lookNote{display:block;margin:-4px 0 10px}
+#looks .field:not(:first-of-type){margin-top:12px}
+.lookMeta{display:block;margin-top:4px;color:#8a938d;font-size:12px}
 .compare{display:flex;gap:14px}
 .compare figure{flex:1;min-width:0}
 .compare img{width:100%;height:auto;aspect-ratio:4/5;max-height:55vh;object-fit:contain;background:var(--paper);border-radius:9px;display:block}

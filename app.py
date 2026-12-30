@@ -83,6 +83,16 @@ def clean(obj):
     if not isinstance(tags, list) or len(tags) > 16 or any(not isinstance(t, str) or len(t) > 32 for t in tags):
         raise ValueError("標籤限 16 組，每組最多 32 字。")
     row["tags"] = list(dict.fromkeys(t.strip() for t in tags if t.strip()))
+    # Optional photo attributes (appearance, outfit, scene). Older records simply lack them.
+    for key, n in (("subject", 300), ("subjectPrompt", 600), ("outfit", 300),
+                   ("outfitPrompt", 600), ("sceneNote", 300), ("scenePrompt", 600)):
+        s = obj.get(key, "")
+        if s is None:
+            s = ""
+        if not isinstance(s, str) or len(s.strip()) > n:
+            raise ValueError("外貌、服裝或場景欄位格式或長度有誤。")
+        if s.strip():
+            row[key] = s.strip()
     row["favorite"] = obj.get("favorite") is True
     return row
 

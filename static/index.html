@@ -73,6 +73,7 @@
         <summary><i data-i="tune"></i>提示詞與進階設定<i data-i="down" class="right"></i></summary>
         <label class="check"><input type="checkbox" checked id="useRef">附上姿勢照片作為動作參考</label>
         <label class="check"><input type="checkbox" checked id="preserve">保留原場景、構圖與光線</label>
+        <label class="check"><input type="checkbox" id="useLook">沿用參考照的人物外貌與服裝</label>
         <label class="field">補充要求<textarea id="extra" rows="2" placeholder="選填，例如保留原照的耳環"></textarea></label>
         <label class="field">完整提示詞<textarea id="prompt" rows="8" spellcheck="false"></textarea></label>
         <small>可直接編輯，變更姿勢、服裝或場景後會重新組合。</small>
@@ -115,6 +116,16 @@
       <label class="field">中文描述<textarea name="description" rows="4" maxlength="1600" required placeholder="身體方向、手腳、表情與道具"></textarea></label>
       <label class="field">動作提示詞<textarea name="prompt" rows="5" maxlength="3000" spellcheck="false" required placeholder="建議使用英文，可直接沿用中文描述"></textarea></label>
       <div class="line"><button type="button" class="link" id="useZh">沿用中文描述</button><button type="button" class="link right" id="copyPose"><i data-i="copy"></i>複製動作</button></div>
+      <details id="looks" open>
+        <summary><i data-i="tune"></i>人物外貌、服裝與場景<i data-i="down" class="right"></i></summary>
+        <small class="lookNote">AI 推估，請核對。只描述這張照片，不會寫進動作提示詞。</small>
+        <label class="field">人物外貌<textarea name="subject" rows="2" maxlength="300" placeholder="例：女性，18–25 歲，東亞，黑色長髮，淡妝"></textarea></label>
+        <label class="field">外貌提示詞（英文）<input name="subjectPrompt" maxlength="600" spellcheck="false" placeholder="例：female, aged 18-25, East Asian, long black hair, light makeup"></label>
+        <label class="field">服裝<textarea name="outfit" rows="2" maxlength="300" placeholder="例：粉色蕾絲內衣"></textarea></label>
+        <label class="field">服裝提示詞（英文）<input name="outfitPrompt" maxlength="600" spellcheck="false" placeholder="例：pink lace lingerie"></label>
+        <label class="field">場景<textarea name="sceneNote" rows="2" maxlength="300" placeholder="例：室內臥室，窗光，俯拍，明亮"></textarea></label>
+        <label class="field">場景提示詞（英文）<input name="scenePrompt" maxlength="600" spellcheck="false" placeholder="例：indoor bedroom, window light, high angle, bright tones"></label>
+      </details>
     </form>
   </div>
   <div class="dialogFoot">
@@ -151,6 +162,11 @@
     <input type="file" id="restoreFile" accept=".zip" hidden>
     <label class="check"><input type="checkbox" id="overwrite">匯入時以備份更新相同照片的文字與收藏</label>
     <small id="restoreStatus"></small>
+    <hr>
+    <h3>補齊外貌、服裝與場景</h3>
+    <p>以本機雙模型重新辨識尚未標注外貌、服裝與場景的照片，只補空白欄位，不改動名稱、描述與動作提示詞。每張約需數秒至十餘秒。</p>
+    <button id="backfill"><i data-i="tune"></i>批次補齊</button>
+    <small id="backfillStatus"></small>
     <hr>
     <h3>Krea 2 Turbo 提示詞產生器 V0.5</h3>
     <p>把目前篩選出的姿勢轉成自訂選項 JSON。在原版工具按「匯入自訂」即可從「體位動作」選用，照片不會寫入 JSON。</p>
