@@ -53,6 +53,7 @@
       <input type="file" hidden id="targetFile" accept="image/jpeg,image/png,image/webp">
       <div class="step"><b>2</b>參考姿勢<button class="link right" id="detail">查看詳情<i data-i="right"></i></button></div>
       <button class="chosen" id="chosen"></button>
+      <small id="motionNotice" role="status" hidden></small>
       <div class="step"><b>3</b><label for="wear">服裝搭配</label><span class="age" id="wear18" hidden>18+</span></div>
       <div class="pick"><i data-i="grid"></i><select id="wearCat" aria-label="服裝分類"></select><i data-i="down"></i></div>
       <div class="pick"><i data-i="shirt"></i><select id="wear" aria-label="服裝款式"></select><i data-i="down"></i></div>
@@ -62,24 +63,114 @@
         <div class="preview" id="clothPreview" hidden><img alt="服裝參考照"><button class="icon" title="移除服裝" aria-label="移除服裝"><i data-i="close"></i></button><button class="replace">更換服裝</button></div>
         <input type="file" id="clothFile" hidden accept="image/jpeg,image/png,image/webp">
       </div>
+      <div id="poseOutfitChoice" class="poseChoice">
+        <label class="check"><input type="checkbox" id="usePoseOutfit" aria-describedby="poseOutfitPreview" autocomplete="off" disabled>沿用參考姿勢的服裝</label>
+        <small id="poseOutfitPreview" aria-live="polite">請先選擇參考姿勢。</small>
+      </div>
       <div class="step"><b>4</b><label for="scene">場景選擇</label><small class="right" id="sceneHint" aria-live="polite"></small></div>
       <div class="pick"><i data-i="location"></i><select id="scene" aria-describedby="sceneHint" autocomplete="off">
         <option value="original" selected>保留原照場景</option>
+        <option id="poseSceneOption" value="pose" data-hint="隨參考姿勢更新" disabled>參考姿勢的場景</option>
         <option value="free">不指定場景</option>
         <option value="custom">自訂場景</option>
       </select><i data-i="down"></i></div>
       <textarea id="customScene" rows="2" maxlength="500" placeholder="例：海邊木屋的露台，夕陽從右側照入" aria-label="自訂場景描述" hidden></textarea>
+      <div id="poseSceneChoice" class="poseChoice">
+        <label class="check"><input type="checkbox" id="usePoseScene" aria-describedby="poseScenePreview" autocomplete="off" disabled>沿用參考姿勢的場景</label>
+        <small id="poseScenePreview" aria-live="polite">請先選擇參考姿勢。</small>
+      </div>
+      <small id="sceneStatus" aria-live="polite" hidden></small>
+      <div class="step modeStep"><b>5</b><label for="promptMode">提示詞模式</label>
+        <label class="check right"><input type="checkbox" id="legacyPrompt" autocomplete="off">還原舊版提示詞</label>
+      </div>
+      <div class="pick"><i data-i="sparkle"></i><select id="promptMode" aria-describedby="modeHint" autocomplete="off">
+        <option value="turbo" selected>Krea 2 Turbo 寫真模式</option>
+        <option value="compact">Krea 2 Turbo 精簡模式</option>
+        <option value="natural">Krea 2 自然語言模式</option>
+        <option value="multi">FLUX 3.1 多圖編輯模式</option>
+      </select><i data-i="down"></i></div>
+      <small id="modeHint" aria-live="polite"></small>
+      <div id="composition">
+        <label class="check"><input id="singleSubject" type="checkbox" autocomplete="off" checked>強制單人構圖</label>
+        <select id="photoFrame" aria-label="構圖" aria-describedby="frameHint" autocomplete="off">
+          <option value="auto" selected>依姿勢自動</option>
+          <option value="">依場景</option>
+          <option value="close-up portrait">臉部特寫</option>
+          <option value="half-body shot">半身</option>
+          <option value="three-quarter length shot">七分身</option>
+          <option value="full-body shot">全身</option>
+          <option value="reclining">躺姿全身</option>
+        </select>
+        <small id="frameHint" aria-live="polite"></small>
+      </div>
       <details id="advanced">
         <summary><i data-i="tune"></i>提示詞與進階設定<i data-i="down" class="right"></i></summary>
         <label class="check"><input type="checkbox" checked id="useRef">附上姿勢照片作為動作參考</label>
-        <label class="check"><input type="checkbox" checked id="preserve">保留原場景、構圖與光線</label>
-        <label class="check"><input type="checkbox" id="useLook">沿用參考照的人物外貌與服裝</label>
+        <label class="check"><input type="checkbox" checked id="preserve"><span id="preserveLabel">保留原場景與光線</span></label>
+        <label class="check"><input type="checkbox" id="useLook">沿用參考照的人物外貌</label>
+        <small id="subjectHint">創作預設為單人、24 歲日本女性、白皙透光。</small>
+        <details id="photoSettings">
+          <summary>寫真風格與鏡頭<i data-i="down" class="right"></i></summary>
+          <div class="photoGrid">
+            <label class="field">寫真風格<select id="photoStyle">
+              <option value="photorealistic editorial portrait">寫實人像</option>
+              <option value="candid lifestyle portrait">生活抓拍</option>
+              <option value="fine-grain film portrait">底片人像</option>
+              <option value="high-fashion editorial portrait">時尚大片</option>
+            </select></label>
+            <label class="field">膚質<select id="skinTexture">
+              <option value="realistic skin texture">自然細緻</option>
+              <option id="poreTexture" value="realistic skin texture with visible pores">保留毛孔 (1.15)</option>
+              <option value="soft luminous skin with subtle texture">柔和透光</option>
+              <option value="">不指定</option>
+            </select></label>
+            <label class="field">鏡頭與光圈<select id="photoLens">
+              <option value="auto">依姿勢建議</option>
+              <option>35mm f/2.8</option><option>50mm f/2.8</option><option>85mm f/1.8</option>
+              <option value="">不指定</option>
+            </select></label>
+            <label class="field">景深<select id="photoDepth">
+              <option value="">依場景</option>
+              <option value="shallow depth of field">淺景深</option>
+              <option value="deep focus">深景深</option>
+            </select></label>
+            <label class="field">拍攝角度<select id="photoAngle">
+              <option value="">依場景</option>
+              <option value="eye-level view">平視</option>
+              <option value="high-angle view">俯拍</option>
+              <option value="low-angle view">仰拍</option>
+            </select></label>
+            <label class="field">光線<select id="photoLight">
+              <option value="">依場景</option>
+              <option value="soft window light">柔和窗光</option>
+              <option value="warm golden-hour backlight">夕陽逆光</option>
+              <option value="diffused studio lighting">柔光棚拍</option>
+              <option value="gentle side lighting">柔和側光</option>
+            </select></label>
+          </div>
+          <small id="photoHint"></small>
+        </details>
         <label class="field">補充要求<textarea id="extra" rows="2" placeholder="選填，例如保留原照的耳環"></textarea></label>
-        <label class="field">完整提示詞<textarea id="prompt" rows="8" spellcheck="false"></textarea></label>
-        <small>可直接編輯，變更姿勢、服裝或場景後會重新組合。</small>
+        <label for="prompt" class="field">正向提示詞</label>
+        <textarea id="prompt" rows="8" spellcheck="false"></textarea>
+        <small>可直接編輯。切換模式會保留草稿，變更搭配後會重新組合。</small>
+        <div id="negativeBlock">
+          <div class="line"><label for="negativePrompt" class="field">負向提示詞</label>
+            <button id="copyNegative" class="link right"><i data-i="copy"></i>複製負向</button>
+          </div>
+          <textarea id="negativePrompt" rows="3" spellcheck="false">minor, child, teen, underage, childlike body, lowres, blurry, jpeg artifacts, bad anatomy, deformed body, extra limbs, extra fingers, missing fingers, fused fingers, malformed hands, asymmetric eyes, distorted face, disproportionate body, long neck, watermark, text, logo, signature, cropped head, cartoon, anime, 3d render, plastic skin, airbrushed skin, exposed genitals, low resolution, unnatural anatomy, duplicate people</textarea>
+          <small>有獨立的負向欄位時才貼入這段。直接生成與素材包只使用正向提示詞。</small>
+        </div>
       </details>
-      <button id="generate" class="primary"><i data-i="sparkle"></i>生成照片</button>
-      <div class="pair"><button id="copy"><i data-i="copy"></i>複製提示詞</button><button id="bundle"><i data-i="download"></i>下載素材包</button></div>
+      <button id="generate" class="primary"><i data-i="sparkle"></i>生成照片 · FLUX 3.1</button>
+      <div class="pair">
+        <button id="copyPositive" aria-describedby="copyHint"><i data-i="copy"></i>複製正向</button>
+        <button id="bundle"><i data-i="download"></i>下載素材包</button>
+      </div>
+      <div class="line copyOptions">
+        <small id="copyHint">單一輸入框只貼正向。</small>
+        <button id="copy" class="link right" title="連同標題一起複製，適合存檔或分享"><i data-i="copy"></i>複製正負兩段</button>
+      </div>
       <p class="status" id="progress" role="status" hidden></p>
       <button id="resume" hidden>重新查詢上次任務</button>
       <button id="viewResult" hidden>查看上次成品</button>
@@ -133,21 +224,21 @@
       <div class="line"><button type="button" class="link" id="useZh">沿用中文描述</button><button type="button" class="link right" id="copyPose"><i data-i="copy"></i>複製動作</button></div>
       <details id="looks" open>
         <summary><i data-i="tune"></i>人物外貌、服裝與場景<i data-i="down" class="right"></i></summary>
-        <small class="lookNote">「22–26歲，日本人，白皙透光」為創作預設，可手動修改。其餘細節由 AI 辨識，請核對。</small>
-        <label class="field">人物外貌<textarea name="subject" rows="2" maxlength="300" placeholder="例：女性，22–26歲，日本人，白皙透光，黑色長髮，淡妝"></textarea></label>
+        <small class="lookNote">生圖時固定使用單人、24 歲日本女性。白皙透光為預設膚色，髮型、妝容與飾品可自行調整。</small>
+        <label class="field">人物外貌<textarea name="subject" rows="2" maxlength="300" placeholder="例：單人，年輕成年女性，24歲，日本人，白皙透光，黑色長髮，淡妝"></textarea></label>
         <div class="field">
           <div class="promptHead"><label for="edit-subjectPrompt">外貌提示詞（英文）</label><small role="status"></small><button type="button" class="link" hidden>重試</button></div>
-          <input id="edit-subjectPrompt" name="subjectPrompt" maxlength="600" spellcheck="false" placeholder="例：female, aged 22-26, Japanese, fair and luminous skin, long black hair, light makeup">
+          <input id="edit-subjectPrompt" name="subjectPrompt" maxlength="600" spellcheck="false" placeholder="例：solo, 1 adult woman, young adult woman, 24 years old, Japanese, fair and luminous skin, long black hair, light makeup">
         </div>
         <label class="field">服裝<textarea name="outfit" rows="2" maxlength="300" placeholder="例：粉色蕾絲內衣"></textarea></label>
         <div class="field">
           <div class="promptHead"><label for="edit-outfitPrompt">服裝提示詞（英文）</label><small role="status"></small><button type="button" class="link" hidden>重試</button></div>
           <input id="edit-outfitPrompt" name="outfitPrompt" maxlength="600" spellcheck="false" placeholder="例：pink lace lingerie">
         </div>
-        <label class="field">場景<textarea name="sceneNote" rows="2" maxlength="300" placeholder="例：室內臥室，窗光，俯拍，明亮"></textarea></label>
+        <label class="field">場景<textarea name="sceneNote" rows="2" maxlength="300" placeholder="例：木地板、白色圓桌與木質壁板，窗光，平視"></textarea></label>
         <div class="field">
           <div class="promptHead"><label for="edit-scenePrompt">場景提示詞（英文）</label><small role="status"></small><button type="button" class="link" hidden>重試</button></div>
-          <input id="edit-scenePrompt" name="scenePrompt" maxlength="600" spellcheck="false" placeholder="例：indoor bedroom, window light, high angle, bright tones">
+          <input id="edit-scenePrompt" name="scenePrompt" maxlength="600" spellcheck="false" placeholder="例：wooden floor, round white table, wood paneling, window light, eye-level">
         </div>
       </details>
     </form>
@@ -214,6 +305,7 @@
   <div class="pad">
     <div class="compare" id="uploads"></div>
     <p id="confirmScene"></p>
+    <p id="confirmMode"></p>
     <p>上列照片與提示詞將送往 Krea。照片會上傳至你的 Krea 私人檔案，生成會使用 API 額度。請只使用有權編輯的成年人照片。</p>
     <small>FLUX 3.1 Image · 1 MP · 沿用原照比例。人物與背景的還原程度依模型而異。</small>
   </div>

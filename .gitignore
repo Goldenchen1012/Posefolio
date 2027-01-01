@@ -1,3 +1,11 @@
+data/
+__pycache__/
+.venv/
+tests/results/
+*.pyc
+/python/
+/*.rar
+
 data/library.sqlite3
 data/vision/llama-b13759-bin-win-vulkan-x64.zip
 data/vision/mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf

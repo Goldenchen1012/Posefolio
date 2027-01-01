@@ -62,11 +62,11 @@ export function saveBlob(blob,name){
   const a=el("a"); a.href=URL.createObjectURL(blob);a.download=name;a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 }
-export async function copy(text){
+export async function copy(text,message="已複製提示詞"){
   if(!text.trim())return toast("尚無可複製的提示詞。");
-  try{await navigator.clipboard.writeText(text);toast("已複製提示詞")}
+  try{await navigator.clipboard.writeText(text);toast(message)}
   catch{const area=el("textarea");area.value=text;(document.querySelector("dialog[open]")||document.body).append(area);area.select();
-    const ok=document.execCommand("copy");area.remove();toast(ok?"已複製提示詞":"請手動選取文字並複製。")}
+    const ok=document.execCommand("copy");area.remove();toast(ok?message:"請手動選取文字並複製。")}
 }
 export function fileInput(id,onfiles,drop){
   const input=$(id);

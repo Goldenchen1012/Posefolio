@@ -1,6 +1,7 @@
 import {$,btn,copy,el,icon,img,toast,api,saveBlob,fileInput,validatePhoto} from "./ui.js";
 import {studio} from "./studio.js";
 import {promptSync} from "./prompt-sync.js";
+import {motionOnly,poseMotion} from "./prompts.js";
 
 let poses=[],categories=[],kind="",favorites=false,limit=64,chosen=null;
 const styleOptions={
@@ -416,7 +417,11 @@ $("useZh").onclick=()=>{
   editForm.elements.prompt.value=editForm.elements.description.value;
   editForm.elements.prompt.dispatchEvent(new Event("input",{bubbles:true}));
 };
-$("copyPose").onclick=()=>copy(editForm.elements.prompt.value);
+$("copyPose").onclick=()=>{
+  const text=motionOnly(editForm.elements.prompt.value);
+  if(!text)return toast("請先填寫人物動作。");
+  copy(text);
+};
 $("append").onclick=()=>$("batchFile").click();
 fileInput("batchFile",async files=>{
   if(saving)return;
@@ -461,6 +466,18 @@ $("save").onclick=async()=>{
     if(failure.source!=="description")$("looks").open=true;
     editForm.elements[failure.source].focus();
     return toast("英文尚未同步，請重試、手動填寫英文或取消勾選自動同步。");
+  }
+  // Check the whole batch before the first write. A pasted model summary
+  // belongs in the separate appearance, outfit and scene fields.
+  const drafts=existing?[readFields()]:queue.map(q=>q.fields);
+  for(const [i,fields] of drafts.entries()){
+    if(!fields)continue;
+    const field=["description","prompt"].find(k=>fields[k]&&motionOnly(fields[k])!==fields[k].trim());
+    if(field){
+      if(!existing){current=i;batchView()}
+      editForm.elements[field].focus();
+      return toast("動作欄混入外貌、服裝或場景摘要，請移到下方對應欄位。");
+    }
   }
   if(existing&&!editForm.reportValidity())return;
   saving=true;$("save").disabled=true;$("skip").disabled=true;editForm.inert=true;
@@ -520,7 +537,8 @@ fileInput("restoreFile",async ([f])=>{
   finally{$("restore").disabled=false}
 });
 $("legacy").onclick=()=>{
-  const pose=results().map(p=>({label:p.name+" · "+p.id.slice(0,6),prompt:p.prompt}));
+  const pose=results().map(p=>({label:p.name+" · "+p.id.slice(0,6),prompt:poseMotion(p)}));
+  if(pose.some(p=>!p.prompt))return toast("部分姿勢缺少動作描述，請先核對再匯出。");
   saveBlob(new Blob([JSON.stringify({pose},null,2)],{type:"application/json"}),"Posefolio-V0.5.json");
 };
 await load();

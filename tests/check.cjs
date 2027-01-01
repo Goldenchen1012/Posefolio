@@ -1,5 +1,5 @@
 const { chromium } = require("playwright");
-const { spawn } = require("node:child_process");
+const { spawn, execFileSync } = require("node:child_process");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -24,30 +24,547 @@ const py=spawn("python",["tests/test_server.py"],{stdio:["ignore","pipe","inheri
       await d.saveAs(work+"/"+file);
     };
     page.setDefaultTimeout(10000);
+    const currentPrompt=()=>page.inputValue("#prompt");
+    const single="single subject, single continuous photograph, one person in frame";
+    const fixedSubject="solo, 1 adult woman, young adult woman, 24 years old, Japanese";
+    const person=fixedSubject+", fair and luminous skin";
+    function checkSubject(text){
+      assert.ok(text.includes(fixedSubject),text);
+      for(const tag of fixedSubject.split(", "))assert.equal(text.split(tag).length,2);
+      assert.doesNotMatch(text,/aged 22-26|26-35|Middle Eastern|\bfemale\b/);
+    }
+    // Exercise bilingual and incomplete reference fields without changing the stored poses.
+    await page.route("**/api/library",async route=>{
+      const response=await route.fetch(),data=await response.json();
+      Object.assign(data.poses[0],{sceneNote:"玻璃溫室，窗光",scenePrompt:"a glass greenhouse, window light",
+        outfit:"青綠色棉質外套",outfitPrompt:"a teal cotton jacket",
+        subjectPrompt:"female, aged 26-35, Middle Eastern, fair skin, short copper hair"});
+      Object.assign(data.poses[1],{sceneNote:"山中茶屋，暖光",outfit:"白色亞麻襯衫"});
+      Object.assign(data.poses[2],{scenePrompt:"a garden terrace",outfitPrompt:"a red summer dress"});
+      Object.assign(data.poses[4],{category:"坐姿",prompt:"kneeling, shins folded back beneath the thighs, torso leaning to the left of the frame, arms spread apart to either side, look at the camera",
+        outfitPrompt:"a blue dress",scenePrompt:"indoor hotel room, natural light, eye-level, warm tones"});
+      Object.assign(data.poses[5],{category:"半身",name:"半身＋上身前俯",tags:["直視鏡頭","微笑"],
+        prompt:"Clothing and setting: single, young adult female; a green dress; outdoor park",
+        description:"服裝與場景　單人，年輕成年女性；綠洋裝；公園",outfitPrompt:"a blue swimsuit",
+        scenePrompt:"a sunny beach"});
+      Object.assign(data.poses[6],{category:"斜倚",name:"斜倚＋雙手靠攏",tags:["雙手靠攏","直視鏡頭","平靜"],
+        prompt:"Single, young adult woman, 24 years old, Japanese, light makeup; cotton blouse; on a beach, natural light, eye level, cool tone",
+        description:"單人，年輕成年女性，24歲，日本人，淡妝；棉襯衫；戶外海灘，自然光，平視，冷調",
+        outfitPrompt:"a cotton shirt",scenePrompt:"outdoor beach, natural light, eye-level, cool tones"});
+      Object.assign(data.poses[7],{outfitPrompt:"a sweater",scenePrompt:"a balcony",prompt:"She leans against a railing; her hands gently touch the top rail; she smiles."});
+      Object.assign(data.poses[8],{category:"躺姿",name:"側躺枕臂",tags:["側躺","枕臂","地面"],
+        prompt:"Lying on one side, head positioned on the left side of the frame, resting the head on the arm below, elbow bent, forearm pulled toward the head, slight tilt of the head, looking directly at the camera. Dark curly hair in a ponytail, light makeup; red cotton dress; outdoor park, natural light, eye level, warm",
+        description:"側躺，手臂枕在頭下。深棕色捲髮馬尾，淡妝；紅色棉洋裝；戶外公園，自然光，平視，溫暖",
+        outfitPrompt:"a yellow shirt",scenePrompt:"outdoor park, natural light, eye-level, warm tones"});
+      Object.assign(data.poses[9],{category:"俯臥",name:"俯臥回眸",tags:["俯臥","床上","回眸"],
+        prompt:"Lie prone with the head on the right of the frame and hips resting on the surface. Extend both legs toward frame left with one knee slightly bent and the ankles loosely crossed. Bend the near elbow and rest the forearm forward on the surface, fingers relaxed.",
+        outfitPrompt:"a cotton shirt",scenePrompt:"indoor bedroom, natural light, eye-level, warm tones"});
+      await route.fulfill({response,json:data});
+    },{times:1});
     await go("http://127.0.0.1:"+port+"/");
+    await wait(".tile");
+    assert.match(await page.innerText("#sceneStatus"),/不含場景/);
+    assert.equal(await page.inputValue("#scene"),"original");
+    assert.equal(await page.isChecked("#usePoseScene"),false);
+    assert.doesNotMatch(await currentPrompt(),/greenhouse/);
+    assert.match(await page.innerText("#poseScenePreview"),/玻璃溫室/);
+    assert.equal(await page.isChecked("#usePoseOutfit"),false);
+    assert.match(await page.innerText("#poseOutfitPreview"),/青綠色棉質外套/);
+    await page.selectOption("#wear","custom");await page.fill("#custom","a blue scarf");
+    await page.check("#usePoseOutfit");
+    assert.equal(await page.inputValue("#wear"),"pose");
+    assert.equal(await page.isVisible("#custom"),false);
+    assert.match(await currentPrompt(),/wearing a teal cotton jacket/);
+    assert.doesNotMatch(await currentPrompt(),/blue scarf|copper hair|greenhouse/);
+    await page.uncheck("#usePoseOutfit");
+    assert.equal(await page.inputValue("#wear"),"custom");
+    assert.equal(await page.inputValue("#custom"),"a blue scarf");
+    assert.match(await currentPrompt(),/blue scarf/);
+    await page.selectOption("#wear","pose");
+    assert.equal(await page.isChecked("#usePoseOutfit"),true);
+    await page.selectOption("#scene","custom");await page.fill("#customScene","custom location");
+    await page.check("#usePoseScene");
+    assert.equal(await page.inputValue("#scene"),"pose");
+    assert.equal(await page.isChecked("#preserve"),false);
+    assert.equal(await page.isVisible("#customScene"),false);
+    assert.equal(await page.isDisabled("#photoAngle"),true);
+    await page.setViewportSize({width:390,height:844});
+    await page.locator("#poseSceneChoice").evaluate(e=>e.scrollIntoView({block:"center",behavior:"instant"}));
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+    await shot("pose-scene");
+    await page.setViewportSize({width:1440,height:940});
+    for(const mode of ["turbo","natural","multi"]){
+      await page.selectOption("#promptMode",mode);
+      const text=await currentPrompt();
+      assert.equal(text.split(single).length,2);
+      assert.match(text,/bent knees/);
+      assert.equal(text.split("a glass greenhouse, window light").length,2);
+      assert.equal(text.split("a teal cotton jacket").length,2);
+      assert.doesNotMatch(text,/blue scarf|青綠色|copper hair|original outfit/);
+      assert.doesNotMatch(text,/original setting|custom location|玻璃溫室|match the original photograph|framing of image 1/);
+    }
+    await page.selectOption("#promptMode","compact");
+    assert.match(await currentPrompt(),/a glass greenhouse.*She kneels.*one palm on the floor.*back of a chair/);
+    assert.match(await currentPrompt(),/wearing a teal cotton jacket.*a glass greenhouse, window light/);
+    await page.locator(".tile").nth(4).click();
+    const shortSample="Photorealistic full-body photograph of a single 24-year-old Japanese woman with fair luminous skin, wearing a blue dress. "+
+      "The setting is an elegant hotel room with a made bed and bedside lamps, soft natural window light, warm tones. "+
+      "Leave room around the subject to show the surroundings. "+
+      "She is kneeling on both knees on a soft carpet, her lower legs folded naturally behind her. "+
+      "She gently leans her upper body to the left, extending both arms slightly outward for balance, looking directly at the camera. "+
+      "Centered composition, entire figure visible, realistic skin texture, eye-level photography, 50mm f/2.8.";
+    assert.equal(await currentPrompt(),shortSample);
+    await page.locator(".tile").nth(5).click();
+    await page.selectOption("#photoFrame","three-quarter length shot");
+    assert.ok(await page.isVisible("#motionNotice"));
+    const portrait=await currentPrompt();
+    assert.match(portrait,/She is leaning slightly forward, looking directly at the camera with a soft smile/);
+    assert.match(portrait,/top of her head.*above her knees.*entire head visible.*space above her hair/);
+    assert.equal(portrait.split("a sunny beach").length,2);
+    assert.equal(portrait.split("a blue swimsuit").length,2);
+    for(const mode of ["turbo","natural","multi","compact"]){
+      await page.selectOption("#promptMode",mode);
+      assert.doesNotMatch(await currentPrompt(),/Clothing and setting|young adult female|green dress|outdoor park|服裝與場景/i);
+      assert.match(await currentPrompt(),/leaning slightly forward/i);
+    }
+    await page.check("#legacyPrompt");
+    assert.match(await currentPrompt(),/Target pose: leaning slightly forward/);
+    await page.uncheck("#legacyPrompt");
+    await click("#detail");
+    await click("#save");
+    await wait("#toast:has-text('動作欄混入')");
+    assert.ok(await page.isVisible("#editor"));
+    await click("#editor .close");
+    await page.selectOption("#photoFrame","auto");
+    await page.locator(".tile").nth(6).click();
+    assert.match(await page.innerText("#motionNotice"),/名稱與標籤/);
+    for(const mode of ["turbo","natural","multi","compact"]){
+      await page.selectOption("#promptMode",mode);
+      const text=await currentPrompt();
+      assert.match(text,/leaning slightly to one side, holding both hands together, looking directly at the camera/i);
+      for(const word of ["Japanese","24","cotton shirt","beach","cool tones"])assert.equal(text.split(word).length,2);
+      assert.doesNotMatch(text,/cotton blouse|light makeup|年輕成年女性|on a beach|source photo/);
+    }
+    await page.locator(".tile").nth(7).click();
+    assert.equal(await page.isVisible("#motionNotice"),false);
+    assert.match(await currentPrompt(),/She leans against a railing; her hands gently touch the top rail; she smiles/);
+    await page.locator(".tile").nth(8).click();
+    assert.match(await page.innerText("#frameHint"),/16:9.*3:2/);
+    assert.match(await page.innerText("#motionNotice"),/已略過/);
+    for(const mode of ["turbo","natural","multi","compact"]){
+      await page.selectOption("#promptMode",mode);
+      const text=await currentPrompt();
+      assert.match(text,/head to toes.*both feet/i);
+      assert.match(text,/head on the left and both legs extending naturally to the right.*bent lower arm/i);
+      assert.ok(text.indexOf("both feet")<text.indexOf("bent lower arm"));
+      assert.equal(text.toLowerCase().split("outdoor park").length,2);
+      assert.doesNotMatch(text,/red cotton dress|makeup|ponytail|reclining portrait/);
+      if(mode!=="multi"){
+        assert.match(text,/35mm f\/2.8/);
+        assert.match(text,/outdoor park.*green grass beneath her.*leafy trees.*winding path.*head to toes/i);
+        for(const term of ["natural light,","eye-level","warm tones"])assert.equal(text.split(term).length,2);
+      }else assert.doesNotMatch(text,/green grass|leafy trees/);
+      if(mode==="turbo")assert.match(text,/^wide full-body shot, an outdoor park/);
+      if(mode==="compact")assert.match(text,/wide horizontal full-body photograph.*camera is far enough back/);
+    }
+    const parkPrompt=await currentPrompt();
+    await page.locator(".tile").nth(9).click();
+    for(const mode of ["turbo","natural","compact"]){
+      await page.selectOption("#promptMode",mode);
+      const text=await currentPrompt();
+      assert.match(text,/bedroom.*sheets.*pillows.*headboard.*curtained window.*head to toes.*both feet/i);
+      assert.match(text,/prone on the bed.*head on the right.*hips resting on the sheets/i);
+      assert.match(text,/both legs toward frame left.*ankles loosely crossed.*forearm forward on the sheets/i);
+      assert.doesNotMatch(text,/the surface|green grass|winding path/);
+      assert.equal(text.split("bedroom").length,2);
+    }
+    await page.selectOption("#scene","beach");
+    assert.match(await currentPrompt(),/sandy beach.*prone with the head/);
+    assert.doesNotMatch(await currentPrompt(),/bedroom|on the bed|on the sheets/);
+    await page.selectOption("#scene","custom");
+    await page.check("#usePoseScene");
+    await page.locator(".tile").nth(8).click();
+    assert.equal(await currentPrompt(),parkPrompt);
+    await page.selectOption("#scene","beach");
+    assert.match(await currentPrompt(),/sandy beach.*ocean waves.*head to toes/);
+    assert.doesNotMatch(await currentPrompt(),/outdoor park|green grass|leafy trees/);
+    await page.selectOption("#scene","original");
+    assert.doesNotMatch(await currentPrompt(),/sandy beach|outdoor park|green grass|leafy trees/);
+    await page.selectOption("#scene","custom");
+    await page.fill("#customScene","outdoor park, natural light, eye-level, warm tones");
+    assert.match(await currentPrompt(),/outdoor park.*head to toes/i);
+    assert.doesNotMatch(await currentPrompt(),/green grass|leafy trees/);
+    await page.fill("#customScene","custom location");
+    await page.check("#usePoseScene");
+    assert.equal(await currentPrompt(),parkPrompt);
+    await click("#advanced > summary");await click("#photoSettings > summary");
+    await page.selectOption("#photoLens","85mm f/1.8");
+    await page.fill("#extra","Both knees bent, ankles crossed.");
+    assert.match(await currentPrompt(),/85mm f\/1.8.*Both knees bent, ankles crossed/);
+    assert.doesNotMatch(await currentPrompt(),/35mm|both legs extending/);
+    await page.fill("#extra","");
+    await page.selectOption("#photoLens","auto");
+    await click("#photoSettings > summary");await click("#advanced > summary");
+    await page.selectOption("#photoFrame","half-body shot");
+    assert.doesNotMatch(await currentPrompt(),/both legs extending|both feet/);
+    assert.match(await currentPrompt(),/outdoor park.*leafy trees.*lying on one side/i);
+    assert.match(await page.innerText("#sceneStatus"),/建議布景/);
+    assert.doesNotMatch(await page.innerText("#frameHint"),/16:9/);
+    await page.selectOption("#photoFrame","auto");
+    // Exercise each category and ensure a specific reference scene survives exactly once.
+    const {results,plain:genericStudio}=await page.evaluate(async()=>{
+      const {buildPrompt}=await import("/static/prompts.js");
+      const camera={style:"photorealistic editorial portrait",texture:"realistic skin texture",lens:"auto",frame:"auto"};
+      const pose={name:"蜷坐",tags:["蜷坐"],description:"坐在木地板上",prompt:"Sit on the floor with both knees drawn close to the chest."};
+      const results=[];
+      for(const category of ["站姿","彎腰","坐姿","斜倚","倚牆","跪姿","躺姿","蹲姿","半身","特寫","其他"]){
+        for(const mode of ["turbo","compact","natural"]){
+          const base={mode,camera,pose:{...pose,category},poseScene:true};
+          results.push(buildPrompt({...base,setting:"a dark wooden floor, a white table, wood paneling"}));
+        }
+      }
+      return {results,plain:buildPrompt({mode:"turbo",camera,pose:{...pose,category:"坐姿"},poseScene:true,setting:"indoor photo studio, warm light, eye-level, warm tones"})};
+    });
+    assert.equal(results.length,33);
+    for(const text of results){
+      assert.equal(text.split("white table").length,2);
+      assert.match(text,/wooden floor, a white table, wood paneling[\s\S]*on the wooden floor/i);
+    }
+    assert.match(genericStudio,/wooden floor.*wall paneling.*side table.*on the wooden floor/);
+    await page.locator(".tile").nth(4).click();
+    assert.equal(await page.isVisible("#motionNotice"),false);
+    assert.equal(await currentPrompt(),shortSample);
+    await page.uncheck("#usePoseScene");
+    assert.match(await currentPrompt(),/custom location/);
+    assert.doesNotMatch(await currentPrompt(),/carpet|hotel room|window light|eye-level/);
+    await page.check("#usePoseScene");
+    await page.locator(".tile").first().click();
+    await click("#advanced > summary");await page.check("#useLook");
+    assert.match(await currentPrompt(),/a single 24-year-old Japanese woman with fair skin, short copper hair/);
+    assert.doesNotMatch(await currentPrompt(),/female|26-35|Middle Eastern/);
+    for(const mode of ["turbo","natural","multi"]){
+      await page.selectOption("#promptMode",mode);
+      checkSubject(await currentPrompt());
+      assert.match(await currentPrompt(),/fair skin, short copper hair/);
+    }
+    await page.check("#legacyPrompt");
+    checkSubject(await currentPrompt());
+    await page.uncheck("#useLook");await click("#advanced > summary");
+    assert.match(await currentPrompt(),/Replace the setting of image 1.*greenhouse/);
+    assert.match(await currentPrompt(),/Dress the person in a teal cotton jacket/);
+    assert.doesNotMatch(await currentPrompt(),/Keep the exact setting|outfit, or setting|original outfit/);
+    await page.uncheck("#legacyPrompt");
+    await click("#advanced > summary");await page.uncheck("#useRef");
+    assert.match(await currentPrompt(),/greenhouse/);
+    assert.doesNotMatch(await currentPrompt(),/image 2/);
+    assert.match(await currentPrompt(),/teal cotton jacket/);
+    await page.selectOption("#wear","cloth");await page.setInputFiles("#clothFile","assets/8.jpg");
+    assert.equal(await page.isChecked("#usePoseOutfit"),false);
+    assert.match(await currentPrompt(),/outfit from image 2/);
+    await page.check("#usePoseOutfit");
+    assert.equal(await page.isVisible("#clothBlock"),false);
+    await page.selectOption("#promptMode","compact");
+    await click("#useExample");await wait("#targetPreview");
+    await download("#bundle","outfit-text.zip");
+    const kit=execFileSync("python",["-X","utf8","-c",
+      "import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); assert z.namelist()==['1-person.jpg','prompt.txt']; sys.stdout.buffer.write(z.read('prompt.txt'))",
+      work+"/outfit-text.zip"],{encoding:"utf8",windowsHide:true});
+    assert.equal(kit.trim().replaceAll("\r\n","\n"),await currentPrompt());
+    assert.match(kit,/a single 24-year-old Japanese woman.*teal cotton jacket.*greenhouse.*original photo/);
+    assert.doesNotMatch(kit,/Negative prompt|duplicate face|image [123]/);
+    await click("#settings");await page.fill("#key","local-browser-test");await click("#prefSave");
+    await click("#generate");await wait("#confirmGen[open]");
+    assert.equal(await page.locator("#uploads figure").count(),1);
+    assert.match(await page.innerText("#confirmMode"),/Krea 2 Turbo 精簡模式/);
+    await click("#send");await wait("#result[open]");await click("#result .close");
+    await page.selectOption("#promptMode","multi");
+    await page.uncheck("#usePoseOutfit");
+    assert.ok(await page.isVisible("#clothPreview"));
+    assert.match(await currentPrompt(),/outfit from image 2/);
+    await page.selectOption("#wear","custom");await page.check("#usePoseOutfit");
+    await page.uncheck("#usePoseScene");
+    assert.equal(await page.inputValue("#scene"),"custom");
+    assert.equal(await page.inputValue("#customScene"),"custom location");
+    assert.match(await currentPrompt(),/custom location/);
+    await page.selectOption("#scene","pose");
+    assert.equal(await page.isChecked("#usePoseScene"),true);
+    await page.check("#preserve");
+    assert.equal(await page.isChecked("#usePoseScene"),false);
+    assert.doesNotMatch(await currentPrompt(),/greenhouse/);
+    await page.check("#usePoseScene");await page.selectOption("#scene","beach");
+    assert.equal(await page.isChecked("#usePoseScene"),false);
+    await page.check("#usePoseScene");
+    await page.locator(".tile").nth(1).click();
+    assert.match(await currentPrompt(),/山中茶屋，暖光/);
+    assert.match(await currentPrompt(),/白色亞麻襯衫/);
+    assert.doesNotMatch(await currentPrompt(),/teal cotton jacket/);
+    assert.doesNotMatch(await currentPrompt(),/greenhouse|sandy beach/);
+    await page.locator(".tile").nth(2).click();
+    assert.match(await currentPrompt(),/garden terrace/);
+    assert.match(await page.innerText("#poseScenePreview"),/garden terrace/);
+    assert.match(await page.innerText("#poseOutfitPreview"),/a red summer dress/);
+    assert.match(await currentPrompt(),/a red summer dress/);
+    await page.locator(".tile").nth(3).click();
+    assert.equal(await page.isDisabled("#usePoseOutfit"),true);
+    assert.equal(await page.isChecked("#usePoseOutfit"),false);
+    assert.match(await currentPrompt(),/blue scarf/);
+    assert.doesNotMatch(await currentPrompt(),/red summer dress/);
+    assert.equal(await page.isDisabled("#usePoseScene"),true);
+    assert.equal(await page.isChecked("#usePoseScene"),false);
+    assert.equal(await page.inputValue("#scene"),"beach");
+    assert.match(await currentPrompt(),/sandy beach/);
+    assert.doesNotMatch(await currentPrompt(),/garden terrace/);
+    await page.locator(".tile").first().click();
+    await page.check("#usePoseOutfit");await page.selectOption("#wearCat","dress");
+    assert.equal(await page.isChecked("#usePoseOutfit"),false);
+    await page.check("#usePoseOutfit");await page.check("#usePoseScene");await click("#reset");
+    assert.equal(await page.isChecked("#usePoseOutfit"),false);
+    assert.equal(await page.isChecked("#usePoseScene"),false);
+    assert.equal(await page.inputValue("#scene"),"original");
+    await page.reload({waitUntil:"networkidle"});
     assert.equal(await page.inputValue("#scene"),"original");
     assert.equal(await page.locator("#scene optgroup").count(),6);
     assert.equal(await page.locator("#scene optgroup option").count(),30);
-    assert.match(await page.inputValue("#prompt"),/Keep the exact setting/);
+    assert.equal(await page.inputValue("#promptMode"),"turbo");
+    assert.equal(await page.locator("#promptMode option").count(),4);
+    assert.equal(await page.innerText('#promptMode option[value="compact"]'),"Krea 2 Turbo 精簡模式");
+    assert.ok(await page.isChecked("#singleSubject"));
+    assert.equal(await page.inputValue("#photoFrame"),"auto");
+    assert.equal(await page.isDisabled("#photoFrame"),false);
+    const defaultNegative=await page.inputValue("#negativePrompt");
+    const negatives=defaultNegative.split(", ");
+    assert.equal(new Set(negatives).size,negatives.length);
+    for(const term of ["minor","childlike body","extra fingers","malformed hands","cropped head",
+        "3d render","airbrushed skin","exposed genitals","duplicate people","multiple people",
+        "duplicate face","oversized face","double exposure","collage","inset portrait","overlapping portraits"]){
+      assert.ok(negatives.includes(term),term);
+    }
+    const turbo=await currentPrompt();
+    await page.evaluate(()=>Object.defineProperty(navigator,"clipboard",{value:{
+      writeText:async value=>{window.copiedText=value}
+    }}));
+    // Single-field tools must receive the plain prompt even with the full set of exclusions enabled.
+    assert.equal(await page.isVisible("#advanced #prompt"),false);
+    assert.ok(await page.isVisible("#copyPositive"));
+    assert.ok(await page.isVisible("#copyHint"));
+    await click("#copyPositive");
+    const plain=await page.evaluate(()=>window.copiedText);
+    assert.equal(plain,turbo);
+    assert.doesNotMatch(plain,/positive prompt:|negative prompt:|two women|foreground face|collage/i);
+    assert.match(await page.innerText("#toast"),/已複製正向/);
+    const turboIntro="photorealistic, ultra detailed, realistic skin texture, 8k, (photorealistic:1.30), (raw photo:1.20), (natural lighting:1.10), solo, 1 adult woman";
+    checkSubject(turbo);
+    assert.equal(turbo.split(single).length,2);
+    assert.match(turbo,/full-body shot, entire pose in frame, bent knees/);
+    assert.doesNotMatch(turbo,/skin pores:|waist-up|lighting and framing/);
+    await page.uncheck("#singleSubject");
+    assert.ok(!(await currentPrompt()).includes(single));
+    assert.doesNotMatch(await page.inputValue("#negativePrompt"),/double exposure|oversized face/);
+    assert.match(await page.inputValue("#negativePrompt"),/bad anatomy/);
+    await page.check("#singleSubject");
+    assert.equal(await currentPrompt(),turbo);
+    assert.equal(await page.inputValue("#negativePrompt"),defaultNegative);
+    for(const [title,expected] of [
+      ["側躺倚桌",/^wide full-body shot.*head to toes.*both feet.*knees loosely bent.*35mm/],
+      ["晾衣互動",/full-body shot.*head to feet/],
+      ["咬布條特寫",/close-up portrait.*eyes in sharp focus.*85mm/],
+      ["舉手遮陽",/waist-up portrait, entire head visible, both shoulders visible.*85mm/]
+    ]){
+      await click(".tile:has-text('"+title+"')");
+      assert.match(await currentPrompt(),expected);
+    }
+    await page.selectOption("#photoFrame","full-body shot");
+    await click(".tile:has-text('咬布條特寫')");
+    assert.match(await currentPrompt(),/full-body shot.*50mm/);
+    assert.doesNotMatch(await currentPrompt(),/close-up portrait|waist-up portrait/);
+    await page.selectOption("#photoFrame","");
+    assert.doesNotMatch(await currentPrompt(),/source photo|original outfit|original setting/);
+    await click("#useExample");await wait("#targetPreview");
+    assert.match(await currentPrompt(),/source photo.*original outfit.*lighting and framing/);
+    await click("#targetPreview .icon");
+    assert.doesNotMatch(await currentPrompt(),/full-body shot|close-up portrait/);
+    await page.selectOption("#photoFrame","auto");
+    await click(".tile:has-text('跪姿倚靠椅背')");
+    assert.equal(await currentPrompt(),turbo);
+    assert.ok(turbo.startsWith(turboIntro+", young adult woman, 24 years old, Japanese, fair and luminous skin, "));
+    assert.match(turbo,/50mm f\/2.8/);
+    assert.doesNotMatch(turbo,/source photo|original outfit|original setting|wearing false/);
+    assert.doesNotMatch(turbo,/image [123]|\n|watermark/);
+    await page.locator("#studio").evaluate(e=>e.scrollTop=e.scrollHeight);
+    await shot("modes");
+    await page.selectOption("#promptMode","compact");
+    const compact=await currentPrompt();
+    assert.match(compact,/^Photorealistic full-body photograph of a single 24-year-old Japanese woman/);
+    assert.match(compact,/Centered composition, entire figure visible, unobstructed foreground, realistic skin texture, 50mm f\/2.8\.$/);
+    assert.doesNotMatch(compact,/original|source|photo:|8k|solo|single subject|image \d|two women|extra face|negative prompt/i);
+    assert.ok(compact.length<turbo.length);
+    assert.match(await page.innerText("#modeHint"),/複製正向/);
+    await click("#copyPositive");
+    assert.equal(await page.evaluate(()=>window.copiedText),compact);
+    await page.uncheck("#singleSubject");
+    assert.match(await currentPrompt(),/of a 24-year-old Japanese woman/);
+    await page.check("#singleSubject");
+    await page.selectOption("#photoFrame","half-body shot");
+    assert.match(await currentPrompt(),/waist-up photograph.*both shoulders.*85mm f\/1.8/);
+    await page.selectOption("#photoFrame","auto");
+    await click("#useExample");await wait("#targetPreview");
+    assert.match(await currentPrompt(),/her original outfit.*face and hairstyle match the original photo.*original setting and lighting/);
+    await click("#targetPreview .icon");
+    assert.equal(await currentPrompt(),compact);
+    await click("#advanced > summary");
+    assert.ok(await page.isVisible("#photoSettings"));
+    await click("#photoSettings > summary");
+    await page.selectOption("#skinTexture","realistic skin texture with visible pores");
+    assert.match(await currentPrompt(),/with visible pores/);
+    assert.doesNotMatch(await currentPrompt(),/skin pores:/);
+    await page.selectOption("#skinTexture","realistic skin texture");
+    await click("#photoSettings > summary");
+    await page.fill("#extra","Soft highlights.");
+    assert.ok((await currentPrompt()).endsWith("Soft highlights."));
+    await page.fill("#extra","");
+    await page.fill("#prompt",compact+" Custom edit.");
+    await page.check("#legacyPrompt");
+    assert.match(await currentPrompt(),/^Edit image 1/);
+    await page.uncheck("#legacyPrompt");
+    assert.equal(await currentPrompt(),compact+" Custom edit.");
+    await click("#advanced > summary");
+    await page.setViewportSize({width:390,height:844});
+    await page.locator("#promptMode").evaluate(e=>e.scrollIntoView({block:"center",behavior:"instant"}));
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+    await shot("compact");
+    await page.setViewportSize({width:1440,height:940});
+    await page.selectOption("#promptMode","turbo");
+    assert.equal(await currentPrompt(),turbo);
+    await page.selectOption("#promptMode","compact");
+    assert.equal(await currentPrompt(),compact+" Custom edit.");
+    await page.selectOption("#promptMode","natural");
+    const natural=await currentPrompt();
+    checkSubject(natural);
+    assert.ok(natural.startsWith(person+", "+single+"\n\n"));
+    assert.match(natural,/including the bent knees/);
+    assert.match(natural,/This is a photorealistic editorial portrait\. They kneel /);
+    assert.doesNotMatch(natural,/original photograph|source photograph|They wear/);
+    await click("#useExample");await wait("#targetPreview");
+    assert.match(await currentPrompt(),/face and hairstyle match the source photograph\. They wear .+\. They kneel /);
+    await click("#targetPreview .icon");
+    assert.equal(await currentPrompt(),natural);
+    assert.doesNotMatch(natural,/image [123]|Target pose|photorealistic:1.30/);
+    await click("#advanced > summary");
+    assert.equal(await page.isChecked("#useLook"),false);
+    assert.equal(await page.isVisible("#subjectHint"),true);
+    await page.check("#useLook");
+    assert.equal(await currentPrompt(),natural);
+    await page.uncheck("#useLook");
+    await page.fill("#prompt",natural+" My draft.");
+    await page.check("#legacyPrompt");
+    assert.equal(await page.isDisabled("#promptMode"),true);
+    assert.equal(await page.isVisible("#composition"),false);
+    assert.doesNotMatch(await currentPrompt(),/single continuous photograph|full-body shot/);
+    assert.doesNotMatch(await page.inputValue("#negativePrompt"),/multiple faces|double exposure/);
+    assert.equal(await page.isVisible("#negativePrompt"),true);
+    const legacy=await currentPrompt();
+    assert.match(legacy,/^Edit image 1 into one natural photograph/);
+    assert.match(legacy,/Keep the exact setting/);
+    assert.doesNotMatch(legacy,/photorealistic:1.30|aged 22-26|24 years old/);
+    assert.equal(await page.isVisible("#subjectHint"),false);
+    assert.match(legacy,/Use image 2 only for the pose and gesture/);
+    assert.match(legacy,/Keep the original outfit, including details and accessories\./);
+    await page.uncheck("#legacyPrompt");
+    assert.equal(await page.inputValue("#promptMode"),"natural");
+    assert.equal(await currentPrompt(),natural+" My draft.");
+    await page.selectOption("#promptMode","turbo");
+    assert.equal(await currentPrompt(),turbo);
+    await click("#photoSettings > summary");
+    assert.equal(await page.isDisabled("#photoAngle"),true);
+    assert.equal(await page.isDisabled("#photoLight"),true);
+    await page.selectOption("#skinTexture","realistic skin texture with visible pores");
+    assert.equal((await currentPrompt()).split("(skin pores:1.15)").length,2);
+    await page.selectOption("#promptMode","natural");
+    assert.match(await currentPrompt(),/visible pores/);
+    assert.doesNotMatch(await currentPrompt(),/skin pores:1.15/);
+    await page.selectOption("#promptMode","turbo");
+    await page.selectOption("#skinTexture","realistic skin texture");
+    assert.doesNotMatch(await currentPrompt(),/skin pores:1.15/);
+    await page.selectOption("#photoLens","85mm f/1.8");
+    assert.match(await currentPrompt(),/85mm f\/1\.8/);
     await page.selectOption("#scene","beach");
     assert.equal(await page.isChecked("#preserve"),false);
     assert.match(await page.inputValue("#prompt"),/sandy beach/);
     assert.doesNotMatch(await page.inputValue("#prompt"),/Keep the exact setting/);
-    await click("#advanced summary");await page.check("#preserve");
+    assert.equal(await page.isDisabled("#photoLight"),true);
+    await page.selectOption("#photoFrame","half-body shot");
+    await page.selectOption("#photoAngle","eye-level view");
+    assert.match(await currentPrompt(),/waist-up portrait.*eye-level view/);
+    await page.check("#preserve");
+    assert.match(await currentPrompt(),/waist-up portrait/);
+    assert.doesNotMatch(await currentPrompt(),/lighting and framing|eye-level view/);
+    assert.equal(await page.inputValue("#photoFrame"),"half-body shot");
     assert.equal(await page.inputValue("#scene"),"original");
     assert.doesNotMatch(await page.inputValue("#prompt"),/sandy beach/);
     await page.uncheck("#preserve");
     assert.equal(await page.inputValue("#scene"),"free");
+    assert.equal(await page.inputValue("#photoFrame"),"half-body shot");
     assert.doesNotMatch(await page.inputValue("#prompt"),/Keep the exact setting|Replace the setting/);
+    await page.selectOption("#photoLight","soft window light");
+    assert.match(await currentPrompt(),/soft window light/);
+    await page.locator("#photoSettings").scrollIntoViewIfNeeded();await shot("photo-settings");
     await page.selectOption("#scene","custom");await wait("#customScene");
     await click("#copy");await wait("#toast:has-text('請先填寫自訂場景描述')");
     await page.fill("#customScene","海邊的木屋");
-    await page.evaluate(()=>Object.defineProperty(navigator,"clipboard",{value:{
-      writeText:async value=>{window.copiedText=value}
-    }}));
-    await click("#copy");
-    assert.match(await page.evaluate(()=>window.copiedText),/海邊的木屋/);
+    const checkCopy=async()=>{
+      const positive=await currentPrompt(),negative=await page.inputValue("#negativePrompt");
+      await click("#copy");
+      assert.equal(await page.evaluate(()=>window.copiedText),
+        "Positive prompt:\n"+positive+"\n\nNegative prompt:\n"+negative);
+      assert.match(await page.innerText("#toast"),/已複製正負兩段/);
+      assert.equal(await currentPrompt(),positive);
+    };
+    assert.match(await currentPrompt(),/海邊的木屋/);
+    await checkCopy();
+    await click("#copyNegative");
+    assert.equal(await page.evaluate(()=>window.copiedText),defaultNegative);
+    assert.match(await page.innerText("#toast"),/已複製負向/);
+    const customText=await currentPrompt()+"\npersonal edits";
+    await page.fill("#prompt",customText);
+    await page.uncheck("#singleSubject");
+    await page.fill("#negativePrompt","negative copy test\nsecond line, collage");
+    await page.check("#singleSubject");
+    assert.equal((await page.inputValue("#negativePrompt")).split("collage").length,2);
+    await page.uncheck("#singleSubject");
+    assert.equal(await page.inputValue("#negativePrompt"),"negative copy test\nsecond line, collage");
+    await page.check("#singleSubject");
+    assert.equal(await currentPrompt(),customText);
+    await page.fill("#negativePrompt","negative copy test\nsecond line");
+    await checkCopy();
+    await click("#copyPositive");
+    assert.equal(await page.evaluate(()=>window.copiedText),customText);
+    await click("#copyNegative");
+    assert.equal(await page.evaluate(()=>window.copiedText),"negative copy test\nsecond line");
+    assert.doesNotMatch(await currentPrompt(),/negative copy test/);
+    await page.selectOption("#promptMode","natural");
+    await click("#advanced > summary");await checkCopy();await click("#advanced > summary");
+    await page.selectOption("#promptMode","multi");
+    assert.equal(await page.isVisible("#photoSettings"),false);
+    assert.equal(await page.isVisible("#negativeBlock"),true);
+    await checkCopy();
+    assert.match(await currentPrompt(),/海邊的木屋/);
+    assert.ok((await currentPrompt()).includes(person));
+    assert.doesNotMatch(await currentPrompt(),/photorealistic:1.30/);
+    assert.doesNotMatch(await currentPrompt(),/85mm|soft window light/);
+    await page.check("#legacyPrompt");
+    await checkCopy();
+    await page.uncheck("#legacyPrompt");
+    assert.equal(await page.inputValue("#negativePrompt"),"negative copy test\nsecond line");
+    await page.check("#legacyPrompt");
+    await click("#copyPositive");
+    assert.equal(await page.evaluate(()=>window.copiedText),await currentPrompt());
     await click("#reset");
+    assert.equal(await page.inputValue("#promptMode"),"turbo");
+    assert.equal(await page.isChecked("#legacyPrompt"),false);
+    assert.ok(await page.isChecked("#singleSubject"));
+    assert.equal(await page.inputValue("#photoFrame"),"auto");
+    assert.equal(await currentPrompt(),turbo);
+    assert.equal(await page.inputValue("#negativePrompt"),defaultNegative);
     assert.equal(await page.inputValue("#scene"),"original");
     assert.equal(await page.inputValue("#customScene"),"");
     assert.equal(await page.isVisible("#customScene"),false);
@@ -84,6 +601,10 @@ const py=spawn("python",["tests/test_server.py"],{stdio:["ignore","pipe","inheri
     await click("#chips button:has-text('彎腰')");
     await wait("#empty");await click("#all");
     await click(".tile");await click("#mobile");await page.waitForTimeout(650);await shot("narrow");
+    await click("#advanced > summary");await click("#photoSettings > summary");
+    await page.locator("#photoSettings").scrollIntoViewIfNeeded();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+    await shot("mobile-settings");await click("#advanced > summary");
     await page.setViewportSize({width:1280,height:780});await page.evaluate(()=>window.scrollTo(0,0));
     await click("#detail");await click("#bones");await shot("detail");
     await click("#cancel");await click(".heart");await wait(".heart.on");await click("#favs");
@@ -149,8 +670,8 @@ const py=spawn("python",["tests/test_server.py"],{stdio:["ignore","pipe","inheri
     assert.equal(await field("category").inputValue(),"窗邊回眸");
     await click("#newCategory");await page.fill("#categoryName","窗邊回眸");await click("#categoryForm .primary");
     assert.equal(await field("category").locator("option[value='窗邊回眸']").count(),1);
-    assert.equal(await field("subject").inputValue(),"女性，22–26歲，日本人，白皙透光，長髮");
-    assert.equal(await field("subjectPrompt").inputValue(),"female, aged 22-26, Japanese, fair and luminous skin, long hair");
+    assert.equal(await field("subject").inputValue(),"單人，年輕成年女性，24歲，日本人，白皙透光，長髮");
+    assert.equal(await field("subjectPrompt").inputValue(),person+", long hair");
     await field("description").fill("雙手");
     await field("description").fill("雙手叉腰");
     await field("subject").fill("黑色長髮");
@@ -187,6 +708,14 @@ const py=spawn("python",["tests/test_server.py"],{stdio:["ignore","pipe","inheri
     await page.reload({waitUntil:"networkidle"});
     assert.equal(await page.locator("#chips .active").innerText(),"窗邊回眸");
     assert.equal(await page.locator(".card").count(),1);
+    await click(".tile:has-text('測試姿勢')");
+    await page.check("#usePoseScene");
+    assert.match(await currentPrompt(),/indoor window light/);
+    assert.doesNotMatch(await currentPrompt(),/long black hair/);
+    await click("#advanced > summary");await page.check("#useLook");
+    assert.match(await currentPrompt(),/indoor window light/);
+    assert.ok((await currentPrompt()).includes(person+", long black hair"));
+    await page.uncheck("#useLook");await click("#advanced > summary");
     await click("#detail");
     assert.equal(await field("category").inputValue(),"窗邊回眸");
     assert.equal(await page.locator("#poseNames option[value='測試姿勢']").count(),1);
@@ -205,7 +734,26 @@ const py=spawn("python",["tests/test_server.py"],{stdio:["ignore","pipe","inheri
     assert.equal(await page.inputValue("input[name='name']"),"測試姿勢");
     await click("#reanalyze");await wait("#reanalyze:has-text('還原辨識前內容')");
     await picks.nth(1).check();
+    await field("outfitPrompt").fill("a white linen shirt");
     await click("#save");await wait(".tile:has-text('半身＋直視鏡頭')");
+    assert.equal(await page.isChecked("#usePoseScene"),false);
+    assert.doesNotMatch(await currentPrompt(),/indoor window light/);
+    await click(".tile:has-text('半身＋直視鏡頭')");
+    await click("#advanced > summary");await page.check("#useLook");
+    assert.ok((await currentPrompt()).includes(person+", long hair"));
+    checkSubject(await currentPrompt());
+    assert.doesNotMatch(await currentPrompt(),/white linen shirt/);
+    await page.check("#usePoseOutfit");
+    assert.equal((await currentPrompt()).match(/Japanese/g).length,1);
+    assert.match(await currentPrompt(),/long hair.*wearing a white linen shirt.*85mm/);
+    assert.doesNotMatch(await currentPrompt(),/original outfit|unchanged facial features/);
+    await page.selectOption("#wear","custom");
+    await page.fill("#custom","a blue jacket");
+    assert.match(await currentPrompt(),/wearing a blue jacket/);
+    assert.doesNotMatch(await currentPrompt(),/white linen shirt/);
+    await page.selectOption("#promptMode","multi");
+    assert.doesNotMatch(await currentPrompt(),/white linen shirt|original outfit|Keep the outfit/);
+    await click("#reset");
     await click("#detail");
     assert.equal(await field("name").inputValue(),"半身＋直視鏡頭");
     assert.equal(await field("category").inputValue(),"半身");
@@ -311,10 +859,33 @@ const py=spawn("python",["tests/test_server.py"],{stdio:["ignore","pipe","inheri
     assert.match(await page.inputValue("#prompt"),/powder-blue/);
     await page.selectOption("#scene","beach");
     await download("#bundle","kit.zip");
+    const packed=execFileSync("python",["-X","utf8","-c",
+      "import sys,zipfile; sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read('prompt.txt'))",
+      work+"/kit.zip"],{encoding:"utf8",windowsHide:true});
+    assert.equal(packed.trim(),await currentPrompt());
+    assert.ok(packed.startsWith("a sandy beach"));
+    assert.ok(packed.includes(turboIntro));
+    assert.ok(packed.includes(person));
+    assert.ok(packed.includes(single));
+    assert.doesNotMatch(packed,/skin pores:|oversized face|double exposure/);
+    assert.doesNotMatch(packed,/watermark|image [123]/);
+    await page.selectOption("#promptMode","compact");
     await page.selectOption("#wear","cloth");await page.setInputFiles("#clothFile","assets/8.jpg");
+    assert.match(await currentPrompt(),/wearing the outfit in the clothing reference.*sandy beach/);
+    assert.doesNotMatch(await currentPrompt(),/powder-blue|original setting|image 3/);
+    await page.selectOption("#promptMode","multi");
+    assert.match(await currentPrompt(),/image 2 only for the pose[\s\S]*outfit from image 3/);
+    await click("#advanced > summary");await page.uncheck("#useRef");
+    assert.match(await currentPrompt(),/outfit from image 2/);
+    assert.doesNotMatch(await currentPrompt(),/image 3|image 2 only for the pose/);
+    await page.check("#useRef");
+    await page.check("#legacyPrompt");assert.match(await currentPrompt(),/Edit image 1[\s\S]*outfit from image 3/);
+    await page.uncheck("#legacyPrompt");
     await click("#settings");await page.fill("#key","local-browser-test");await click("#prefSave");
     await click("#generate");await wait("#confirmGen[open]");
     assert.match(await page.innerText("#confirmScene"),/海灘/);
+    assert.match(await page.innerText("#confirmMode"),/FLUX 3.1 多圖編輯模式/);
+    assert.equal(await page.locator("#uploads figure").count(),3);
     await click("#send");await wait("#viewResult");await wait("#result[open]");
     assert.match(await page.innerText("#caption"),/海灘/);
     assert.equal(await page.locator("#comparison figure").count(),3);

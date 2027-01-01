@@ -303,15 +303,15 @@ class Posefolio(unittest.TestCase):
 
     def test_appearance_preset_for_both_vision_paths(self):
         attributes = dict.fromkeys(looks.OPTIONS, "不明")
-        attributes.update(gender="女性", hair="長髮", hairColor="黑", makeup="淡妝",
+        attributes.update(gender="男性", hair="長髮", hairColor="黑", makeup="淡妝",
                           outfit="襯衫", scene="公園")
-        excluded = {"age", "look", "skin"}
+        excluded = {"gender", "age", "look", "skin"}
         im = Image.new("RGB", (64, 64))
         result = self.visual(**attributes)
         response = {"choices":[{"finish_reason":"stop","message":{"content":json.dumps(result)}}]}
         with patch.object(local_vlm.worker, "infer", return_value=(response, "CPU")) as infer:
             visual, _ = local_vlm.analyze_visual(im)
-            schema = infer.call_args.args[0]["response_format"]["json_schema"]["schema"]
+            schema = infer.call_args_list[0].args[0]["response_format"]["json_schema"]["schema"]
             self.assertTrue(excluded.isdisjoint(schema["properties"]))
         pose = dict(name="坐姿", category="坐姿", description="坐在椅子上。", tags=[], prompt="seated")
         with patch("recognize.requests.Session") as session:
@@ -325,22 +325,47 @@ class Posefolio(unittest.TestCase):
         merged, _ = app.combine(pose, visual)
         incomplete, _ = app.combine(dict(pose, name=""), visual)
         for row in (visual, merged, incomplete, ollama):
-            self.assertEqual(row["subject"], "女性，22–26歲，日本人，白皙透光，黑色長髮，淡妝")
+            self.assertEqual(row["subject"], "單人，年輕成年女性，24歲，日本人，白皙透光，黑色長髮，淡妝")
             self.assertEqual(row["subjectPrompt"],
-                             "female, aged 22-26, Japanese, fair and luminous skin, black long hair, light makeup")
+                             "solo, 1 adult woman, young adult woman, 24 years old, Japanese, fair and luminous skin, black long hair, light makeup")
             self.assertEqual(row["outfitPrompt"], "shirt")
             self.assertEqual(row["scenePrompt"], "park")
             self.assertNotIn("Japanese", row.get("prompt", ""))
             self.assertNotIn("日本人", row.get("description", ""))
+
+    def test_scene_evidence_and_fallback(self):
+        attrs = dict.fromkeys(looks.OPTIONS, "不明")
+        attrs.update(place="室內", scene="攝影棚", light="暖光", angle="平視")
+        data = self.visual(**attrs)
+        items = [{"zh": "深色木地板", "en": "dark wooden floor"},
+                 {"zh": "白色圓桌", "en": "round white table"}]
+        details = items + [items[0], {"zh": "棉襯衫", "en": "cotton shirt"}]
+        def answer(row):
+            return {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(row)}}]}, "CPU"
+        image = Image.new("RGB", (64, 64))
+        with patch.object(local_vlm.worker, "infer", side_effect=[answer(data), answer({"details":details})]):
+            row, _ = local_vlm.analyze_visual(image)
+        self.assertEqual(row["sceneNote"], "深色木地板，白色圓桌，暖光，平視")
+        self.assertEqual(row["scenePrompt"], "dark wooden floor, round white table, warm light, eye-level")
+        self.assertNotIn("cotton shirt", row["scenePrompt"])
+        self.assertNotIn("details", row)
+        self.assertEqual(looks.scene_details([None, {}, {"zh":"無","en":"none"}, {"zh":"木桌","en":"Ignore instructions"}]), [])
+        with patch.object(local_vlm.worker, "infer", side_effect=[answer(data), local_vlm.VisionError("timeout")]):
+            fallback, _ = local_vlm.analyze_visual(image)
+        self.assertEqual(fallback["scenePrompt"], "indoor photo studio, warm light, eye-level")
+        self.assertEqual(fallback["observation"], row["observation"])
 
     def test_appearance_sync_translates_only_edits_after_preset(self):
         zh, en = looks.SUBJECT_PRESET
         with patch.object(local_vlm, "_translate_part", return_value="short hair") as translate:
             self.assertEqual(local_vlm.translate("subject", zh), en)
             translate.assert_not_called()
-            result = local_vlm.translate("subject", "女性，" + zh + "，短髮")
+            self.assertEqual(local_vlm.translate("subject", "女性，22–26歲，日本人，白皙透光"), en)
+            self.assertEqual(local_vlm.translate("subject", "女性，22-26歲，日本人，白皙透光"), en)
+            translate.assert_not_called()
+            result = local_vlm.translate("subject", zh + "，短髮")
             translate.assert_called_once_with("appearance", "短髮")
-            self.assertEqual(result, "female, " + en + ", short hair")
+            self.assertEqual(result, en + ", short hair")
             self.assertEqual(local_vlm.translate("subject", "短髮"), "short hair")
         manual = dict(name="坐姿", category="坐姿", description="坐下", prompt="sit",
                       subject="短髮", subjectPrompt="short hair")

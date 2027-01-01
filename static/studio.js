@@ -1,5 +1,6 @@
 import {$,api,el,img,toast,copy,saveBlob,fileInput,validatePhoto} from "./ui.js";
 import {sceneGroups} from "./scenes.js";
+import {buildPrompt,motionOnly,poseMotion,portraitSubject,referenceInstruction,referenceSetting,resolveFrame,singleNegatives} from "./prompts.js";
 
 // 保留原照固定排第一，自訂文字與參考照固定排最後，任何分類下都看得到。
 const KEEP=["保留原照服裝","Keep the original outfit, including details and accessories."];
@@ -92,7 +93,12 @@ function figure(url,label){
 export function studio(photo){
   const state={key:"",hasKey:false};
   const media={},wear=$("wear"),catSel=$("wearCat"),age=$("wear18");
+  const usePoseOutfit=$("usePoseOutfit"),poseOutfitOption=new Option("參考姿勢的服裝","pose");
+  poseOutfitOption.disabled=true;
+  let previousWear=KEEP[1];
   const scene=$("scene"),customScene=$("customScene"),preserve=$("preserve");
+  const usePoseScene=$("usePoseScene"),poseSceneOption=$("poseSceneOption");
+  let previousScene="original";
   for(const [group,items] of sceneGroups){
     const section=el("optgroup");section.label=group;
     for(const [id,name,hint,prompt] of items){
@@ -103,13 +109,23 @@ export function studio(photo){
     scene.append(section);
   }
   function selectScene(id){
+    if(id!=="pose")previousScene=id;
     scene.value=id;
+    usePoseScene.checked=id==="pose";
     preserve.checked=id==="original";
     customScene.hidden=id!=="custom";
     $("sceneHint").textContent=scene.selectedOptions[0].dataset.hint||
       (preserve.checked?"沿用構圖與光線":id==="free"?"由模型決定":"可輸入地點與光線");
   }
+  function updatePoseChoice(input,option,preview,label,zh,en){
+    const note=zh?.trim(),description=en?.trim()||note||"";
+    option.dataset.prompt=description;
+    input.disabled=option.disabled=!description;
+    preview.textContent=note||description||(pose?"尚無"+label+"，請在「查看詳情」補上。":"請先選擇參考姿勢。");
+    preview.title=description;
+  }
   selectScene("original");
+  usePoseScene.onchange=()=>{selectScene(usePoseScene.checked?"pose":previousScene);compose()};
   scene.onchange=()=>{selectScene(scene.value);compose()};
   preserve.oninput=()=>{selectScene(preserve.checked?"original":"free");compose()};
   let pose=null,result=null,task=null;
@@ -119,22 +135,31 @@ export function studio(photo){
   catSel.value=outfitCats.some(c=>c.id===savedCat)?savedCat:"all";
   function fill(catId,value){
     const cats=outfitCats.filter(c=>catId==="all"||c.id===catId);
-    wear.replaceChildren(new Option(KEEP[0],KEEP[1]));
+    wear.replaceChildren(new Option(KEEP[0],KEEP[1]),poseOutfitOption);
     for(const c of cats){
       const g=el("optgroup");g.label=c.name;
       c.items.forEach(([l,v])=>g.append(new Option(l,v)));
       wear.append(g);
     }
     wear.append(new Option(CUSTOM[0],CUSTOM[1]),new Option(CLOTH[0],CLOTH[1]));
-    wear.value=[...wear.options].some(o=>o.value===value)?value:catId!=="all"&&cats.length?cats[0].items[0][1]:KEEP[1];
+    wear.value=[...wear.options].some(o=>!o.disabled&&o.value===value)?value:catId!=="all"&&cats.length?cats[0].items[0][1]:KEEP[1];
+    syncOutfit();
   }
-  function syncAge(){age.hidden=!(catSel.value==="nsfw"||nsfwValues.has(wear.value))}
+  function syncOutfit(){
+    usePoseOutfit.checked=wear.value===poseOutfitOption.value;
+    if(!usePoseOutfit.checked)previousWear=wear.value;
+    age.hidden=usePoseOutfit.checked||!(catSel.value==="nsfw"||nsfwValues.has(wear.value));
+  }
   function selectOutfit(cat,value){
-    catSel.value=cat;fill(cat,value);store.set(LS_CAT,cat);store.set(LS_WEAR,wear.value);syncAge();
+    catSel.value=cat;fill(cat,value);store.set(LS_CAT,cat);store.set(LS_WEAR,previousWear);
   }
-  fill(catSel.value,savedWear||KEEP[1]);syncAge();
-  wear.onchange=()=>{store.set(LS_WEAR,wear.value);syncAge();compose()};
-  catSel.onchange=()=>{fill(catSel.value,"");store.set(LS_CAT,catSel.value);wear.onchange()};
+  fill(catSel.value,savedWear||KEEP[1]);
+  wear.onchange=()=>{syncOutfit();store.set(LS_WEAR,previousWear);compose()};
+  catSel.onchange=()=>{selectOutfit(catSel.value,"");compose()};
+  usePoseOutfit.onchange=()=>{
+    wear.value=usePoseOutfit.checked?poseOutfitOption.value:previousWear;
+    syncOutfit();compose();
+  };
   function file(role,file){
     if(file)validatePhoto(file);
     if(media[role])URL.revokeObjectURL(media[role].url);
@@ -143,6 +168,7 @@ export function studio(photo){
     $(role+"Drop").hidden=!!file;preview.hidden=!file;
     const image=preview.querySelector("img");
     if(file)image.src=media[role].url;else image.removeAttribute("src");
+    if(role==="target")compose();
   }
   for(const role of ["target","cloth"]){
     fileInput(role+"File",([f])=>file(role,f),role+"Drop");
@@ -150,38 +176,166 @@ export function studio(photo){
     box.querySelector(".icon").onclick=()=>file(role,null);
     box.querySelector(".replace").onclick=()=>$(role+"File").click();
   }
+  const modeSelect=$("promptMode"),legacy=$("legacyPrompt"),prompt=$("prompt");
+  const activeMode=()=>legacy.checked?"legacy":modeSelect.value;
+  const modeName=()=>legacy.checked?"舊版提示詞":modeSelect.selectedOptions[0].textContent;
+  const hints={
+    turbo:"以逗號分隔寫真短語。在 Venice 使用時，請將「複製正向」的內容貼到主提示欄。",
+    compact:"用簡短英文描述人物、動作與場景，省略權重。貼到 Venice 時請按「複製正向」。",
+    natural:"以完整英文句子描述人物、動作與拍攝環境。",
+    multi:"依上傳順序標明原照、姿勢與服裝，適合直接生成。",
+    legacy:"已套用舊版完整編輯指令。取消勾選即可回到所選模式。"
+  };
+  const singleSubject=$("singleSubject"),frameSelect=$("photoFrame"),negative=$("negativePrompt");
+  // Only remove exclusions this switch added. A hand-edited negative prompt
+  // should otherwise survive changes to camera, pose and prompt mode.
+  let exclusionsOn=false,negativeDraft=null;
+  function syncNegatives(enabled){
+    if(enabled===exclusionsOn)return;
+    exclusionsOn=enabled;
+    if(enabled){
+      const base=negative.value;
+      if(negativeDraft?.base!==base){
+        const existing=new Set(base.split(/[,，\n]/).map(t=>t.trim().toLowerCase()));
+        const added=singleNegatives.filter(term=>!existing.has(term));
+        negativeDraft={base,added,text:[base,...added].filter(Boolean).join(", ")};
+      }
+      negative.value=negativeDraft.text;
+    }else{
+      const {added,text}=negativeDraft;
+      if(negative.value!==text){
+        // Remember edits (including removed terms) for the return from legacy.
+        negativeDraft.text=negative.value;
+        negativeDraft.base=negative.value.split(",").filter(term=>!added.includes(term.trim())).join(",").trimStart();
+      }
+      negative.value=negativeDraft.base;
+    }
+  }
+  function syncComposition(mode){
+    const old=mode==="legacy";
+    $("composition").hidden=old;
+    syncNegatives(!old&&singleSubject.checked);
+    const auto=resolveFrame(pose);
+    const frame=old?null:resolveFrame(pose,frameSelect.value);
+    frameSelect.options[0].textContent=auto?"自動 · "+auto.label:"依姿勢自動";
+    $("frameHint").textContent=!pose?"請先選擇參考姿勢。":frame?.hint||
+      (preserve.checked?"沿用人物原照的構圖。":"不另指定構圖，依場景取景。");
+    $("preserveLabel").textContent=frame?"保留原場景與光線":"保留原場景、構圖與光線";
+    if(preserve.checked)$("sceneHint").textContent=frame?"沿用背景與光線":"沿用構圖與光線";
+    $("poreTexture").textContent=mode==="turbo"?"保留毛孔 (1.15)":"保留毛孔";
+  }
+  singleSubject.onchange=frameSelect.onchange=compose;
+  const drafts=new Map();
+  let base="";
+  prompt.oninput=()=>drafts.set(activeMode(),{base,text:prompt.value});
+  modeSelect.onchange=legacy.onchange=compose;
+  for(const control of $("photoSettings").querySelectorAll("select"))control.onchange=compose;
+
+  function cameraSetting(id,enabled){
+    const control=$(id);
+    // Display "依場景" while locked and restore the user's choice when unlocked.
+    if(enabled&&control.disabled)control.value=control.dataset.choice||"";
+    if(!enabled&&!control.disabled){
+      control.dataset.choice=control.value;
+      control.value="";
+    }
+    control.disabled=!enabled;
+    return control.value;
+  }
+  function cameraOptions(){
+    const locked=preserve.checked,lightAllowed=["free","custom"].includes(scene.value);
+    $("photoHint").textContent=locked?"沿用原照的拍攝角度與光線。構圖在第 5 步選擇。":
+      usePoseScene.checked?"拍攝角度與光線沿用參考姿勢的場景描述。":
+      lightAllowed?"自訂場景若已描述光線，可選「依場景」。":"預設場景已包含光線。自訂或不指定場景時可另選光線。";
+    return {
+      style:$("photoStyle").value,texture:$("skinTexture").value,
+      lens:$("photoLens").value,depth:$("photoDepth").value,
+      frame:frameSelect.value,pores:$("poreTexture").selected,
+      angle:cameraSetting("photoAngle",!locked&&!usePoseScene.checked),
+      light:cameraSetting("photoLight",lightAllowed)
+    };
+  }
   function compose(){
+    const mode=activeMode(),photoMode=["turbo","compact","natural"].includes(mode);
+    syncComposition(mode);
+    modeSelect.disabled=legacy.checked;
+    $("modeHint").textContent=hints[mode]+(photoMode&&!media.target&&
+      (preserve.checked||wear.value===KEEP[1])?" 未上傳原照時，會略過需沿用原照的內容。":"");
+    $("photoSettings").hidden=!photoMode;
     $("clothBlock").hidden=wear.value!=="cloth";$("custom").hidden=wear.value!=="custom";
-    if(!pose){$("prompt").value="";return}
+    const useLook=$("useLook").checked;
+    $("subjectHint").hidden=legacy.checked&&!(useLook&&pose?.subjectPrompt);
+    const camera=cameraOptions();
+    if(!pose){prompt.value="";return}
+    const setting=scene.value==="custom"?customScene.value.trim():scene.selectedOptions[0].dataset.prompt;
+    const outfit=usePoseOutfit.checked?poseOutfitOption.dataset.prompt:
+      wear.value===KEEP[1]?null:wear.value===CUSTOM[1]?$("custom").value.trim():wear.value;
+    const references={poseScene:usePoseScene.checked,poseOutfit:usePoseOutfit.checked};
+    const sceneNote=$("sceneStatus");
+    const enhanced=photoMode&&references.poseScene&&referenceSetting({setting,pose,mode,extra:$("extra").value.trim()})!==setting;
+    sceneNote.textContent=preserve.checked&&!media.target&&photoMode
+      ?"未上傳人物原照，複製的提示詞不含場景。可勾選「沿用參考姿勢的場景」或在上方選擇地點。"
+      :enhanced?"這筆場景只有地點標籤，已補入建議布景。可在「自訂場景」改寫。":"";
+    sceneNote.hidden=!sceneNote.textContent;
+    base=legacy.checked?originalPrompt(setting,outfit,references):buildPrompt({
+      mode,pose,useLook,hasTarget:!!media.target,ref:$("useRef").checked,cloth:wear.value===CLOTH[1],
+      outfit,original:preserve.checked,setting,...references,
+      camera,singleSubject:singleSubject.checked,extra:$("extra").value.trim()
+    });
+    const draft=drafts.get(mode);
+    prompt.value=draft?.base===base?draft.text:base;
+  }
+  function originalPrompt(setting,outfit,references){
     const use=$("useRef").checked;
     const lines=["Edit image 1 into one natural photograph of the same adult subject. Preserve facial identity, age, hairstyle, skin tone and body proportions."];
-    const setting=scene.value==="custom"?customScene.value.trim():scene.selectedOptions[0].dataset.prompt;
     if(scene.value==="original")lines.push("Keep the exact setting of image 1, including background objects, lighting, shadows, viewpoint, framing and aspect ratio. Change only the pose and requested outfit. Adapt any necessary support to existing furniture when possible.");
     else if(setting){
       lines.push("Replace the setting of image 1 with the following scene: "+setting);
       lines.push("Keep the original aspect ratio. Match the subject's lighting, perspective and contact shadows to the new scene. Use suitable surfaces or furniture there to support the requested pose.");
     }
-    if(use)lines.push("Use image 2 only for the pose and gesture. Do not copy the reference person's identity, outfit, or setting.");
-    lines.push("Target pose: "+pose.prompt);
-    const keep=wear.value===KEEP[1];
-    if($("useLook").checked){
-      if(pose.subjectPrompt)lines.push("Match the reference person's appearance: "+pose.subjectPrompt+".");
-      if(keep&&use&&pose.outfitPrompt)lines.push("Outfit from the reference image: "+pose.outfitPrompt+".");
-    }
-    if(keep)lines.push(wear.value);
+    if(use)lines.push(referenceInstruction(references,true));
+    const action=poseMotion(pose);
+    if(!action)return "";
+    lines.push("Target pose: "+action);
+    if($("useLook").checked&&pose.subjectPrompt)lines.push("Match the reference person's appearance: "+portraitSubject(pose.subjectPrompt)+".");
+    if(outfit===null)lines.push(KEEP[1]);
     else if(wear.value===CLOTH[1])lines.push("Use only the outfit from image "+(use?3:2)+", matching its materials, colors and cut. Ignore that image's model and background.");
-    else lines.push("Dress the person in "+(wear.value===CUSTOM[1]?$("custom").value.trim():wear.value)+".");
+    else lines.push("Dress the person in "+outfit.replace(/^wearing\s+/i,"").replace(/[.。]+$/,"")+".");
     if(nsfwValues.has(wear.value))lines.push(NSFW_NOTE);
     if($("extra").value.trim())lines.push($("extra").value.trim());
     lines.push("Keep natural anatomy, plausible balance, realistic contact points and fabric folds. No duplicate people, extra limbs, text, borders or collage.");
-    $("prompt").value=lines.join("\n");
+    return lines.join("\n");
   }
-  state.select=p=>{pose=p;compose()};
+  state.select=p=>{
+    if(pose?.id!==p?.id)drafts.clear();
+    pose=p;
+    const notice=$("motionNotice");
+    notice.hidden=!p||motionOnly(p.prompt)===p.prompt.trim();
+    if(!notice.hidden){
+      const fallback=motionOnly(p.prompt)?"已略過動作欄中的外貌、服裝與場景摘要。":
+        motionOnly(p.description)?"英文動作欄是外貌摘要，暫用中文描述。":
+        poseMotion(p)?"中英文動作欄都是外貌摘要，暫用名稱與標籤推估動作。":"動作欄缺少姿勢描述。";
+      notice.textContent=fallback+"請到「查看詳情」核對動作。";
+    }
+    updatePoseChoice(usePoseOutfit,poseOutfitOption,$("poseOutfitPreview"),"服裝",p?.outfit,p?.outfitPrompt);
+    updatePoseChoice(usePoseScene,poseSceneOption,$("poseScenePreview"),"場景",p?.sceneNote,p?.scenePrompt);
+    if(usePoseOutfit.checked&&usePoseOutfit.disabled){wear.value=previousWear;syncOutfit()}
+    if(usePoseScene.checked&&usePoseScene.disabled)selectScene(previousScene);
+    compose();
+  };
   for(const id of ["custom","customScene","extra","useRef","useLook"])$(id).oninput=compose;
   $("reset").onclick=()=>{
     file("target",null);file("cloth",null);
-    fill("all",KEEP[1]);catSel.value="all";store.del(LS_CAT);store.del(LS_WEAR);syncAge();
+    catSel.value="all";fill("all",KEEP[1]);store.del(LS_CAT);store.del(LS_WEAR);
     $("custom").value=$("extra").value=customScene.value="";$("useRef").checked=true;$("useLook").checked=false;
+    drafts.clear();modeSelect.value="turbo";legacy.checked=false;
+    for(const control of $("photoSettings").querySelectorAll("select")){
+      control.selectedIndex=0;
+      delete control.dataset.choice;
+    }
+    singleSubject.checked=true;frameSelect.value="auto";
+    exclusionsOn=false;negativeDraft=null;negative.value=negative.defaultValue;
+    $("photoSettings").open=false;
     selectScene("original");
     compose();$("advanced").open=false;toast("已重設生圖選項");
   };
@@ -202,6 +356,7 @@ export function studio(photo){
   $("try").onclick=async()=>{
     $("try").disabled=true;
     try{await useExample()}finally{$("try").disabled=false}
+    drafts.clear();
     $("result").close();selectOutfit("dress",BLUE_DRESS);
     selectScene("original");$("useRef").checked=true;$("useLook").checked=false;$("extra").value="";
     if(!state.example())toast("圖庫已移除此範例姿勢，請另選參考圖。");
@@ -226,7 +381,19 @@ export function studio(photo){
     if(wear.value==="cloth")form.append("outfit",media.cloth.file);
     return form;
   }
-  $("copy").onclick=()=>{try{verify(false);copy($("prompt").value)}catch(e){toast(e.message)}};
+  function copyPrompt(includeNegative){
+    try{verify(false)}catch(e){toast(e.message);return}
+    const positive=prompt.value;
+    if(includeNegative){
+      copy("Positive prompt:\n"+positive+"\n\nNegative prompt:\n"+negative.value,
+        "已複製正負兩段，請勿一起貼進同一欄。");
+    }else{
+      copy(positive,"已複製正向提示詞");
+    }
+  }
+  $("copy").onclick=()=>copyPrompt(true);
+  $("copyPositive").onclick=()=>copyPrompt(false);
+  $("copyNegative").onclick=()=>copy(negative.value,"已複製負向提示詞，請貼到負向欄。");
   $("bundle").onclick=async()=>{
     $("bundle").disabled=true;
     try{saveBlob(await api("bundle",payload()),"Posefolio-kit.zip")}
@@ -239,6 +406,7 @@ export function studio(photo){
     if($("useRef").checked)items.push(figure(photo(pose),"姿勢"));
     if(wear.value==="cloth")items.push(figure(media.cloth.url,"服裝"));
     $("confirmScene").textContent="場景選擇　"+scene.selectedOptions[0].textContent;
+    $("confirmMode").textContent="提示詞　"+modeName();
     $("uploads").replaceChildren(...items);$("confirmGen").showModal();
   };
   function showResult(){

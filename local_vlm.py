@@ -191,11 +191,13 @@ def translate(field, text):
     # Keep the preset exact when only the hair, makeup or accessories were edited.
     prefix = ""
     if field == "subject":
-        for gender in looks.OPTIONS["gender"]:
-            zh, en = looks.subject_prefix(gender)
-            if text == zh or text.startswith((zh + "，", zh + ",", zh + "、")):
+        zh, en = looks.SUBJECT_PRESET
+        # Previously saved appearance presets still occur when editing older poses.
+        for label in (zh, "女性，24歲，日本人，白皙透光", "女性，22–26歲，日本人，白皙透光",
+                      "女性，22-26歲，日本人，白皙透光", "22–26歲，日本人，白皙透光"):
+            if text == label or text.startswith((label + "，", label + ",", label + "、")):
                 prefix = en
-                text = text[len(zh):].lstrip("，,、 ")
+                text = text[len(label):].lstrip("，,、 ")
                 break
     # Leave space for the answer in the worker's 3072-token context.
     parts = []
@@ -245,13 +247,34 @@ support 身體直接靠在哪裡？framing 景別，僅見臉選特寫，看見�
 )
 
 
+def analyze_scene(url):
+    """Inspect the background independently of the pose classifier."""
+    schema = {"type": "object", "properties": {"details": looks.DETAILS_SCHEMA},
+              "required": ["details"], "additionalProperties": False}
+    body = {"messages": [{"role": "user", "content": [
+        {"type": "image_url", "image_url": {"url": url}},
+        {"type": "text", "text": looks.DETAILS_GUIDE}]}],
+        "response_format": {"type": "json_schema", "json_schema": {"name": "scene", "strict": True, "schema": schema}},
+        "temperature": 0, "seed": 42, "max_tokens": 194, "stream": False}
+    try:
+        result, _ = worker.infer(body)
+        choice = result["choices"][0]
+        if choice["finish_reason"] == "stop":
+            return json.loads(choice["message"]["content"])["details"]
+    except (VisionError, KeyError, ValueError, TypeError, IndexError):
+        # A missing scene must not discard a successful pose recognition.
+        pass
+    return []
+
+
 def analyze_visual(image):
     keys = ("category","observation","gaze","expression","hands","prop","support","framing","limbs",
             *looks.OPTIONS, "name")
     props = {k: {"type":"string","enum":list(OPTIONS[k])} if k in OPTIONS else {"type":"string","maxLength":64}
              for k in keys}
     schema = {"type":"object", "properties":props, "required":list(props), "additionalProperties":False}
-    body = {"messages":[{"role":"user", "content":[{"type":"image_url","image_url":{"url":image_url(image)}},
+    url = image_url(image)
+    body = {"messages":[{"role":"user", "content":[{"type":"image_url","image_url":{"url":url}},
                                                    {"type":"text","text":INSTRUCTION}]}],
             "response_format":{"type":"json_schema","json_schema":{"name":"pose","strict":True,"schema":schema}},
             "temperature":0, "seed":42, "max_tokens":480, "stream":False}
@@ -264,11 +287,13 @@ def analyze_visual(image):
         # Older responses can still supply a suggestion from the structured pose fields.
         if isinstance(row, dict):
             row.setdefault("name", "")
+            row.pop("gender", None)
         if (not isinstance(row,dict) or row.keys() != props.keys() or not isinstance(row["observation"],str)
                 or not row["observation"].strip() or len(row["observation"]) > 64
                 or any(row[k] not in choices for k,choices in OPTIONS.items())):
             raise ValueError
-        row.update({k: v for k, v in looks.build(row).items() if v})
+        fields = looks.build(dict(row, details=analyze_scene(url)))
+        row.update({k: v for k, v in fields.items() if v})
         return row, device
     except (KeyError, ValueError, TypeError, IndexError) as exc:
         raise VisionError("視覺模型未提供完整的動作資料。") from exc
