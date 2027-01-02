@@ -234,6 +234,22 @@ hr{border:0;border-top:1px solid var(--line);margin:23px 0}
 #looks summary{font-weight:650;color:#42554a}
 #looks .lookNote{display:block;margin:-4px 0 10px}
 #looks .field{margin-top:12px}
+.limbs{margin-top:16px;border:1px solid #e4e8e2;border-radius:10px;padding:4px 14px 14px;background:#fafbf9}
+.limbs summary{font-weight:650;color:#42554a}
+.limbs .lookNote{display:block;margin:-4px 0 6px}
+.limbGroup{margin-top:10px}
+.limbGroup strong{font-size:13px;color:#3d5949}
+.limbGroup.unavailable strong{color:#9aa39d}
+.limbHint{display:block;margin-top:2px;color:#8a6a3a}
+.limbRow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:4px}
+.limbRow .field{margin-top:0}
+.limbRow select{min-width:0;width:100%}
+.limbGroup.unavailable select{background:#f1f2ef;color:#9aa39d}
+.limbFoot{margin-top:10px;flex-wrap:wrap;align-items:flex-start}
+.limbFoot small{flex:1;min-width:0;line-height:1.5;color:var(--green)}
+.limbFoot small.warn{color:#8a5a1e}
+.limbFoot button.link{min-height:24px;white-space:nowrap}
+@media(max-width:560px){.limbRow{grid-template-columns:1fr}}
 .syncOptions{flex-wrap:wrap;padding:9px 11px;background:var(--soft);border-radius:8px;color:var(--green)}
 .syncOptions .check{font-weight:600}
 .syncOptions small{line-height:1.4}

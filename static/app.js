@@ -4,8 +4,9 @@ import {poseCharacterEditor} from "./pose-character.js";
 import {characterPanel} from "./characters.js";
 import {promptSync} from "./prompt-sync.js";
 import {motionOnly,poseMotion} from "./prompts.js";
+import {applyLimbs,emptyLimbs,isSet,normalizeLimbs,optionAllowed,optionOf,searchText} from "./limbs.js";
 
-let poses=[],categories=[],kind="",favorites=false,limit=64,chosen=null;
+let poses=[],categories=[],kind="",favorites=false,limit=64,chosen=null,limbCatalog=null;
 const styleOptions={
   "坐姿":["椅坐","盤腿坐","蜷坐"],
   "躺姿":["側躺","仰躺","俯臥","半躺","枕臂"],
@@ -102,6 +103,7 @@ function results(){
     if(styleFilter&&!p.tags.some(t=>searchable(t)===styleFilter))return false;
     const text=searchable([p.name,p.description,...p.tags,p.category,p.prompt,p.source,
       p.subject,p.outfit,p.sceneNote,p.character?.name,
+      p.limbs&&limbCatalog?searchText(limbCatalog,p.limbs):"",
       ["斜倚","倚牆"].includes(p.category)?"倚靠":"",
       p.category==="彎腰"?"俯身 彎腰俯身":""].join(" "));
     return query.every(q=>text.includes(q));
@@ -192,6 +194,7 @@ function clearFilters(fav=false){
 async function load(prefer=chosen?.id){
   const data=await api("library");
   poses=data.poses;categories=data.categories;create.hasKey=data.hasKey;
+  limbCatalog=Object.fromEntries((data.limbs||[]).map(g=>[g.key,g]));
   sync.ready(data.dualReady);
   $("dualMode").disabled=!data.dualReady;
   $("dualMode").textContent=data.dualReady?"雙模型 · Qwen3-VL + RTMPose":"雙模型 · 尚未安裝 Qwen3-VL";
@@ -228,7 +231,140 @@ function updateSave(){
 function readFields(){
   const fields=Object.fromEntries(new FormData(editForm));
   fields.tags=fields.tags.split(/[，、,\s]+/).filter(Boolean);
+  // undefined removes a stored "limbs" from the spread pose on save.
+  fields.limbs=isSet(limb.state)?limb.state:undefined;
   return fields;
+}
+
+// Hand and leg options rewrite the description and prompt fields together.
+// The text from before the first change is kept in "original" for undo.
+const limb={state:null};
+const limbGroups=["hands","legs"],limbSides=["left","right","both"];
+const limbSelect=(group,side)=>$("limb-"+group+"-"+side);
+function limbCategory(){return editForm.elements.category.value}
+function renderLimbSelects(){
+  if(!limbCatalog.hands||!limbCatalog.legs)return;
+  const category=limbCategory();
+  for(const key of limbGroups){
+    const group=limbCatalog[key],unavailable=!!group.hideCats?.includes(category);
+    for(const side of limbSides){
+      const select=limbSelect(key,side),previous=select.value;
+      select.replaceChildren(new Option(side==="both"?"雙側沿用原圖動作":"沿用原圖動作",""));
+      for(const opt of group.options){
+        const allowed=!unavailable&&optionAllowed(opt,side,category);
+        const option=new Option(opt.name+(allowed?"":"（不適用目前分類）"),opt.id);
+        option.disabled=!allowed;select.append(option);
+      }
+      select.value=previous;
+    }
+    if(key==="legs")$("limbLegsHint").hidden=!unavailable;
+    $("limb"+key[0].toUpperCase()+key.slice(1)).classList.toggle("unavailable",unavailable);
+  }
+}
+function syncLimbSelects(){
+  const st=limb.state,editable=!!activeDraft?.fields;
+  for(const key of limbGroups){
+    const row=st?.[key]||{};
+    const opt=optionOf(limbCatalog[key],row.left);
+    const both=!!row.left&&row.left===row.right&&!!opt?.sides.includes("both");
+    for(const side of ["left","right"]){
+      const select=limbSelect(key,side);
+      select.value=row[side]||"";select.disabled=!editable||both;
+    }
+    const all=limbSelect(key,"both");
+    all.value=both?row.left:"";all.disabled=!editable;
+  }
+  $("limbRestore").hidden=!isSet(st);
+  $("limbRestore").disabled=!editable;
+}
+function limbSummary(){
+  if(!isSet(limb.state))return "目前沿用原圖動作。";
+  const names=[];
+  for(const key of limbGroups){
+    const row=limb.state[key],group=limbCatalog[key];
+    const both=!!row.left&&row.left===row.right&&!!optionOf(group,row.left)?.sides.includes("both");
+    for(const side of both?["both"]:["left","right"]){
+      const value=side==="both"?(row.left&&row.left===row.right&&optionOf(group,row.left)?.sides.includes("both")?row.left:null):row[side];
+      const opt=optionOf(group,value);
+      if(opt)names.push(group.sides[side]+" "+opt.name);
+    }
+  }
+  return "已套用："+names.join("、")+"。";
+}
+function showLimbNote(text,warn=false){
+  const note=$("limbNote");
+  note.textContent=text;note.classList.toggle("warn",warn);
+}
+function limbBase(){
+  const st=limb.state;
+  return st?.original||{description:editForm.elements.description.value,prompt:editForm.elements.prompt.value};
+}
+function setLimbFields(zh,en){
+  sync.hold("description");
+  editForm.elements.description.value=zh;
+  editForm.elements.prompt.value=en;
+  editForm.elements.prompt.dispatchEvent(new Event("input",{bubbles:true}));
+}
+function applyLimbChange(){
+  if(!limbCatalog.hands)return;
+  const st=limb.state,base=limbBase();
+  if(!isSet(st)){
+    if(st?.original)setLimbFields(st.original.description,st.original.prompt);
+    limb.state=null;
+    showLimbNote(st?.original?"已還原原圖動作。":"目前沿用原圖動作。");
+    syncLimbSelects();return;
+  }
+  const result=applyLimbs(limbCatalog,base,st);
+  st.original=base;
+  setLimbFields(result.description,result.prompt);
+  const removed=result.removed.zh.length?"已移除 "+result.removed.zh.length+" 段原圖手腳描述":"";
+  showLimbNote([...result.added.zh,removed,...result.warnings].filter(Boolean).join("　"),!!result.warnings.length);
+  syncLimbSelects();
+}
+function revalidateLimbs(){
+  renderLimbSelects();
+  if(!isSet(limb.state)){syncLimbSelects();return}
+  const next=normalizeLimbs(limbCatalog,limb.state,limbCategory());
+  if(JSON.stringify(next)===JSON.stringify(limb.state)){syncLimbSelects();return}
+  const original=limb.state.original;
+  limb.state=next&&{...next,original};
+  applyLimbChange();
+  toast("新分類不適用部分手腳動作，已取消。");
+}
+for(const key of limbGroups)for(const side of limbSides){
+  const select=limbSelect(key,side);
+  select.onchange=()=>{
+    if(!limb.state)limb.state=emptyLimbs();
+    const row=limb.state[key],value=select.value||null;
+    if(side==="both")row.left=row.right=value;
+    else{
+      const other=side==="left"?"right":"left";
+      if(value&&optionOf(limbCatalog[key],value)?.pair==="one"&&row[other]===value)row[other]=null;
+      row[side]=value;
+    }
+    applyLimbChange();
+  };
+}
+$("limbRestore").onclick=()=>{
+  const st=limb.state;
+  if(!st)return;
+  if(st.original)setLimbFields(st.original.description,st.original.prompt);
+  limb.state=null;
+  syncLimbSelects();
+  showLimbNote("已還原原圖動作。");
+};
+// Re-analysis replaces the text, so the chosen hand and leg options are
+// applied again on the new draft, which becomes the new "original" text.
+function reapplyLimbs(draft){
+  if(!isSet(limb.state)||!draft.prompt)return draft;
+  const before=searchText(limbCatalog,limb.state);
+  const limbs=normalizeLimbs(limbCatalog,limb.state,draft.category);
+  if(!limbs)return {...draft,note:(draft.note||"")+" 新分類不適用已選的手部或腿部動作，已取消。"};
+  const base={description:draft.description||"",prompt:draft.prompt};
+  const result=applyLimbs(limbCatalog,base,limbs);
+  const dropped=before!==searchText(limbCatalog,limbs)?" 部分手腳動作不適用新分類，已取消。":"";
+  return {...draft,description:result.description,prompt:result.prompt,
+    limbs:{...limbs,original:base},note:(draft.note||"")+dropped};
 }
 function refreshCategories(){
   const select=editForm.elements.category,previous=select.value;
@@ -368,6 +504,9 @@ function fill(item){
   editForm.querySelectorAll("input,textarea,select,button").forEach(node=>node.disabled=!item.fields);
   sync.show(item);
   updatePoseTags();
+  limb.state=normalizeLimbs(limbCatalog,item.fields?.limbs,limbCategory());
+  renderLimbSelects();syncLimbSelects();
+  showLimbNote(isSet(limb.state)?limbSummary():"目前沿用原圖動作。");
 }
 let previousDraft=null, originalPoints=[];
 async function edit(p){
@@ -402,7 +541,7 @@ $("reanalyze").onclick=async()=>{
     if(!result.draft.name){
       if(!result.evidence?.choices?.length){toast(result.draft.note);return}
       result.draft={...readFields(),note:"關節資訊不足，可選用 Qwen3-VL 建議。"};
-    }
+    }else result.draft=reapplyLimbs(result.draft);
     if(result.evidence && existing.category !== result.draft.category){
       result.evidence.conflict=true;
       result.evidence.reason+=" 原分類為「"+existing.category+"」，請確認是否變更。";
@@ -449,7 +588,7 @@ editForm.oninput=e=>{
   }
   if(!existing&&queue[current]?.fields)queue[current].fields=readFields();
   if(manual&&!existing)batchView(false);
-  if(field==="category")refreshNames();
+  if(field==="category"){refreshNames();revalidateLimbs()}
   updatePoseTags();
 };
 editForm.onsubmit=e=>{e.preventDefault();$("save").click()};
@@ -495,6 +634,7 @@ $("skip").onclick=()=>{
 editor.oncancel=e=>{if(saving||(queue.length&&!confirm("放棄尚未儲存的照片與編輯？")))e.preventDefault()};
 editor.onclose=()=>{
   activeDraft=null;draftCategories.clear();refreshCategories();sync.reset();run++;busy=false;existing=null;
+  limb.state=null;
   batchDefaults.character=null;poseRole.bind(batchDefaults,true);
   $("poseRoleBar").inert=editForm.inert=false;$("remove").disabled=false;
   for(const q of queue)URL.revokeObjectURL(q.src);

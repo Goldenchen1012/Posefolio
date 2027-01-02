@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "groups": [
+    {
+      "key": "hands",
+      "name": "手部",
+      "sides": {"left": "左手", "right": "右手", "both": "雙手"},
+      "hideCats": [],
+      "options": [
+        {"id": "hair-tuck", "name": "撩頭髮", "sides": ["left", "right", "both"],
+         "zh": "用{side}手把耳邊的頭髮撥到耳後", "en": "sweeping her hair behind her {side} ear",
+         "zh2": "雙手把兩側頭髮往耳後撥", "en2": "sweeping her hair back behind both ears with both hands"},
+        {"id": "collarbone", "name": "撫摸鎖骨", "sides": ["left", "right"],
+         "zh": "{side}手指尖輕撫{side}側鎖骨", "en": "lightly touching her {side} collarbone with her fingertips"},
+        {"id": "chin-palm", "name": "托腮", "sides": ["left", "right", "both"],
+         "zh": "用{side}手托住下巴", "en": "resting her chin on her {side} palm",
+         "zh2": "雙手托住下巴", "en2": "resting her chin on both palms"},
+        {"id": "peace", "name": "比 V", "sides": ["left", "right"],
+         "zh": "{side}手在臉旁比出勝利手勢", "en": "making a peace sign with her {side} hand near her face"},
+        {"id": "hand-hip", "name": "手放腰間", "sides": ["left", "right"],
+         "zh": "{side}手放在腰間", "en": "resting her {side} hand on her waist"},
+        {"id": "hands-hips", "name": "雙手叉腰", "sides": ["both"],
+         "zh": "雙手叉腰", "en": "with both hands on her hips", "zh2": "雙手叉腰", "en2": "with both hands on her hips"},
+        {"id": "arms-crossed", "name": "交叉抱胸", "sides": ["both"],
+         "zh": "雙臂交叉抱在胸前", "en": "crossing her arms over her chest", "zh2": "雙臂交叉抱在胸前", "en2": "crossing her arms over her chest"},
+        {"id": "arms-down", "name": "自然垂下", "sides": ["both"],
+         "zh": "雙臂自然垂在身側", "en": "with her arms hanging naturally at her sides", "zh2": "雙臂自然垂在身側", "en2": "with her arms hanging naturally at her sides"},
+        {"id": "heart", "name": "比心", "sides": ["both"],
+         "zh": "雙手在胸前比出愛心", "en": "making a heart shape with both hands in front of her chest", "zh2": "雙手在胸前比出愛心", "en2": "making a heart shape with both hands in front of her chest"},
+        {"id": "skirt-hem", "name": "拉裙擺", "sides": ["left", "right"],
+         "zh": "用{side}手輕拉裙擺", "en": "lightly holding the hem of her skirt with her {side} hand"},
+        {"id": "shade-eyes", "name": "手遮額前", "sides": ["left", "right"],
+         "zh": "{side}手放在額前像在遮陽", "en": "holding her {side} hand at her brow as if shading her eyes"},
+        {"id": "touch-lips", "name": "手指輕點嘴唇", "sides": ["left", "right"],
+         "zh": "{side}手食指輕點嘴唇", "en": "touching her lips lightly with the index finger of her {side} hand"}
+      ]
+    },
+    {
+      "key": "legs",
+      "name": "腿部",
+      "sides": {"left": "左腿", "right": "右腿", "both": "雙腿"},
+      "hideCats": ["半身", "特寫"],
+      "options": [
+        {"id": "knee-bend", "name": "單膝曲起", "sides": ["left", "right"],
+         "zh": "彎曲{side}膝，{side}腳踩在面上", "en": "bending her {side} knee with her {side} foot flat on the surface"},
+        {"id": "ankles-cross", "name": "腳踝交叉", "sides": ["left", "right"], "pair": "one",
+         "zh": "腳踝交叉，{side}腳放在{other}腳前", "en": "crossing her ankles with her {side} foot in front of her {other}"},
+        {"id": "leg-cross", "name": "交叉翹腿", "sides": ["left", "right"], "pair": "one",
+         "zh": "翹腳，{side}腿疊在{other}腿膝上", "en": "crossing her legs with her {side} thigh over her {other}", "cats": ["坐姿", "躺姿", "斜倚"]},
+        {"id": "cross-legged", "name": "盤腿坐", "sides": ["both"],
+         "zh": "盤腿而坐", "en": "sitting cross-legged", "zh2": "盤腿而坐", "en2": "sitting cross-legged", "cats": ["坐姿"]},
+        {"id": "half-lotus", "name": "單腿盤坐", "sides": ["left", "right"],
+         "zh": "{side}腳踝放在{other}腿的大腿上", "en": "resting her {side} ankle on her {other} thigh", "cats": ["坐姿"]},
+        {"id": "legs-together", "name": "雙腿併攏", "sides": ["both"],
+         "zh": "雙腿併攏", "en": "with her knees and ankles pressed together", "zh2": "雙腿併攏", "en2": "with her knees and ankles pressed together"},
+        {"id": "legs-apart", "name": "雙腿微開", "sides": ["both"],
+         "zh": "雙腿微微分開", "en": "with her legs slightly apart", "zh2": "雙腿微微分開", "en2": "with her legs slightly apart"},
+        {"id": "tiptoe", "name": "踮腳尖", "sides": ["both"],
+         "zh": "踮起腳尖", "en": "standing on tiptoe", "zh2": "踮起腳尖", "en2": "standing on tiptoe", "cats": ["站姿", "彎腰", "倚牆", "斜倚"]},
+        {"id": "one-knee", "name": "單膝跪地", "sides": ["left", "right"],
+         "zh": "{side}膝跪地，另一腿彎曲支撐", "en": "kneeling on her {side} knee with the other knee raised", "cats": ["跪姿", "站姿", "彎腰"]},
+        {"id": "both-knees", "name": "雙膝跪地", "sides": ["both"],
+         "zh": "雙膝跪地", "en": "kneeling on both knees", "zh2": "雙膝跪地", "en2": "kneeling on both knees", "cats": ["跪姿", "站姿", "彎腰"]},
+        {"id": "one-straight", "name": "一伸一曲", "sides": ["left", "right"], "pair": "one",
+         "zh": "{side}腿伸直，{other}膝彎曲", "en": "extending her {side} leg with her {other} knee bent", "cats": ["坐姿", "躺姿", "跪姿", "斜倚"]},
+        {"id": "toe-point", "name": "腳尖點地", "sides": ["left", "right"],
+         "zh": "{side}腳尖輕點地面，腳跟抬起", "en": "touching the ground lightly with the toes of her {side} foot, heel raised"}
+      ]
+    }
+  ]
+}

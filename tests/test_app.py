@@ -539,6 +539,44 @@ class Posefolio(unittest.TestCase):
         body = {"photo": self.upload(), "fields": json.dumps(data["draft"])}
         self.assertFalse(self.client.post("/api/poses", data=body, headers=HEADERS).json["added"])
 
+    def test_limb_catalog_and_validation(self):
+        groups = self.client.get("/api/library").json["limbs"]
+        self.assertEqual([g["key"] for g in groups], ["hands", "legs"])
+        for g in groups:
+            for o in g["options"]:
+                self.assertTrue(o["zh"] and o["en"], o["id"])
+                if "both" in o["sides"]:
+                    self.assertTrue(o["zh2"] and o["en2"], o["id"])
+                for side in o["sides"]:
+                    self.assertIn(side, ("left", "right", "both"))
+        base = {"description": "站立，右手比出勝利手勢。", "prompt": "Standing, making a victory sign with her right hand."}
+        limbs = {"hands": {"left": "collarbone", "right": None}, "legs": {"left": None, "right": "knee-bend"}, "original": base}
+        row = app.clean({**base, "name": "測試手腳", "category": "坐姿", "tags": [], "limbs": limbs})
+        self.assertEqual(row["limbs"]["hands"], {"left": "collarbone", "right": None})
+        self.assertEqual(row["limbs"]["original"], base)
+        # Order-specific options keep one side; an empty selection stores nothing.
+        pair = {"hands": {}, "legs": {"left": "ankles-cross", "right": "ankles-cross"}, "original": base}
+        self.assertEqual(app.clean({**base, "name": "x", "category": "坐姿", "tags": [], "limbs": pair})["limbs"]["legs"],
+                         {"left": "ankles-cross", "right": None})
+        both = {"hands": {"left": "arms-crossed", "right": "arms-crossed"}, "legs": {}, "original": base}
+        self.assertEqual(app.clean({**base, "name": "x", "category": "坐姿", "tags": [], "limbs": both})["limbs"]["hands"],
+                         {"left": "arms-crossed", "right": "arms-crossed"})
+        self.assertEqual(app.safe_limbs(both)["hands"], {"left": "arms-crossed", "right": "arms-crossed"})
+        with self.assertRaisesRegex(ValueError, "拍不到腿部"):
+            app.clean({**base, "name": "x", "category": "半身", "tags": [], "limbs": limbs})
+        self.assertNotIn("limbs", app.clean({**base, "name": "x", "category": "坐姿", "tags": [], "limbs": {"hands": {}, "legs": {}}}))
+        for bad in ({"hands": {"left": "unknown"}, "original": base},
+                    {"hands": {"left": "arms-down"}, "original": base},  # both-hands option on one side
+                    {"hands": {"left": "collarbone"}},
+                    {"hands": {"left": "collarbone"}, "original": {"description": "", "prompt": ""}},
+                    "text"):
+            with self.assertRaises(ValueError, msg=str(bad)):
+                app.clean({**base, "name": "x", "category": "坐姿", "tags": [], "limbs": bad})
+        # Stored rows with a removed option still load, dropping only that side.
+        self.assertIsNone(app.safe_limbs({"hands": {"left": "gone"}, "legs": {}, "original": base}))
+        salvaged = app.safe_limbs({"hands": {"left": "gone", "right": "chin-palm"}, "legs": {}, "original": base})
+        self.assertEqual(salvaged["hands"], {"left": None, "right": "chin-palm"})
+
     def test_backup_rollback(self):
         response = self.client.get("/api/backup")
         old = self.client.get("/api/library").json["poses"]

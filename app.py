@@ -67,7 +67,9 @@ def uploaded(key="photo"):
     return picture(f.read(25 * MB + 1))
 
 
-def clean(obj):
+def clean(obj, stored=False):
+    """stored=True reads rows already in the database or a backup: hand and leg
+    options that no longer exist are dropped instead of failing the page."""
     if not isinstance(obj, dict):
         raise ValueError("姿勢資料格式有誤。")
     row = {}
@@ -94,6 +96,9 @@ def clean(obj):
             raise ValueError("外貌、服裝或場景欄位格式或長度有誤。")
         if s.strip():
             row[key] = s.strip()
+    limbs = safe_limbs(obj.get("limbs")) if stored else clean_limbs(obj.get("limbs"), row["category"])
+    if limbs:
+        row["limbs"] = limbs
     row["favorite"] = obj.get("favorite") is True
     # Store a copy, so a pose also works after its source preset is edited or deleted.
     character = obj.get("character")
@@ -181,6 +186,108 @@ def safe_character(obj):
             except ValueError:
                 pass
         return row
+
+
+# assets/limbs.json lists the hand and leg options shared with the pose editor.
+LIMB_FILE = "limbs.json"
+LIMB_SIDES = ("left", "right")
+_limbs = None
+
+
+def limb_catalog():
+    global _limbs
+    if _limbs is None:
+        data = json.loads((ROOT / "assets" / LIMB_FILE).read_text("utf-8"))
+        if data.get("version") != 1 or [g.get("key") for g in data.get("groups", [])] != ["hands", "legs"]:
+            raise RuntimeError("手部與腿部動作選項版本不支援。")
+        for g in data["groups"]:
+            ids = [o.get("id") for o in g["options"]]
+            if len(set(ids)) != len(ids) or not all(isinstance(i, str) and i for i in ids):
+                raise RuntimeError("手部與腿部動作選項「" + g["name"] + "」格式有誤。")
+            for o in g["options"]:
+                if not o.get("sides") or not set(o["sides"]) <= {"left", "right", "both"}:
+                    raise RuntimeError("手部與腿部動作選項「" + o.get("name", "") + "」格式有誤。")
+                if "both" in o["sides"] and not (o.get("zh2") and o.get("en2")):
+                    raise RuntimeError("手部與腿部動作選項「" + o.get("name", "") + "」缺少雙側描述。")
+        _limbs = {g["key"]: g for g in data["groups"]}
+    return _limbs
+
+
+def clean_limbs(obj, category=""):
+    """Optional structured hand/leg overrides. Missing or empty means the original pose."""
+    if obj in (None, {}):
+        return None
+    if not isinstance(obj, dict):
+        raise ValueError("手部與腿部動作格式有誤。")
+    catalog = limb_catalog()
+    row = {}
+    for key, g in catalog.items():
+        sides = obj.get(key) or {}
+        if not isinstance(sides, dict):
+            raise ValueError("手部與腿部動作格式有誤。")
+        row[key] = {"left": None, "right": None}
+        if category in g.get("hideCats", []):
+            if any(sides.get(side) for side in LIMB_SIDES):
+                raise ValueError("「" + category + "」拍不到腿部，請勿設定腿部動作。")
+            continue
+        raw = {side: sides.get(side) or None for side in LIMB_SIDES}
+        pair = raw["left"] if raw["left"] and raw["left"] == raw["right"] else None
+        for side in LIMB_SIDES:
+            value = raw[side]
+            if value is None:
+                row[key][side] = None
+                continue
+            if not isinstance(value, str) or len(value) > 64:
+                raise ValueError("「" + g["name"] + "」的動作選項格式有誤。")
+            opt = next((o for o in g["options"] if o["id"] == value), None)
+            # A "both" option is stored on both sides at once.
+            if not opt or (side not in opt["sides"] and not (value == pair and "both" in opt["sides"])):
+                raise ValueError("「" + g["name"] + "」的「" + side + "」不是有效的動作選項。")
+            row[key][side] = value
+        left, right = row[key]["left"], row[key]["right"]
+        if left and left == right:
+            opt = next(o for o in g["options"] if o["id"] == left)
+            # Order-specific actions such as crossed ankles keep one side only.
+            if "both" not in opt["sides"] and opt.get("pair") == "one":
+                row[key]["right"] = None
+    if not any(row[k][s] for k in row for s in LIMB_SIDES):
+        return None
+    original = obj.get("original")
+    if not isinstance(original, dict):
+        raise ValueError("手部與腿部動作缺少原圖描述。")
+    text = {}
+    for key, limit in (("description", 1600), ("prompt", 3000)):
+        value = original.get(key)
+        if not isinstance(value, str) or len(value.strip()) > limit or (key == "prompt" and not value.strip()):
+            raise ValueError("手部與腿部動作的原圖描述格式或長度有誤。")
+        text[key] = value.strip()
+    row["original"] = text
+    return row
+
+
+def safe_limbs(obj):
+    """Stored overrides may name an option that was later renamed; drop just those sides."""
+    if not isinstance(obj, dict):
+        return None
+    catalog = limb_catalog()
+    row = {key: {} for key in catalog}
+    for key, g in catalog.items():
+        raw = obj.get(key) if isinstance(obj.get(key), dict) else {}
+        pair = raw.get("left") if raw.get("left") and raw.get("left") == raw.get("right") else None
+        for side in LIMB_SIDES:
+            value = raw.get(side) or None
+            opt = next((o for o in g["options"] if o["id"] == value), None)
+            ok = opt and (side in opt["sides"] or (value == pair and "both" in opt["sides"]))
+            row[key][side] = value if ok else None
+    if not any(row[k][s] for k in row for s in LIMB_SIDES):
+        return None
+    original = obj.get("original")
+    if not isinstance(original, dict) or not all(isinstance(original.get(k), str) for k in ("description", "prompt")):
+        return None
+    try:
+        return clean_limbs({**row, "original": original})
+    except ValueError:
+        return None
 
 
 def character_rows(con):
@@ -340,12 +447,13 @@ def report():
 
 @app.get("/api/library")
 def library():
-    rows = [dict(clean(json.loads(row["fields"])), id=row["id"], source=row["source"])
+    rows = [dict(clean(json.loads(row["fields"]), stored=True), id=row["id"], source=row["source"])
             for row in db().execute("SELECT id,fields,source FROM poses ORDER BY seq DESC")]
     # Discover saved custom categories from the records, including restored ZIP backups.
     categories = list(dict.fromkeys([*CATEGORIES, *(row["category"] for row in rows)]))
     return jsonify(poses=rows, categories=categories, hasKey=bool(os.getenv("KREA_API_KEY")),
-                   version="0.2.0", dualReady=local_vlm.installed(), hasReport=report_path().is_file())
+                   version="0.2.0", dualReady=local_vlm.installed(), hasReport=report_path().is_file(),
+                   limbs=[limb_catalog()[key] for key in ("hands", "legs")])
 
 
 def lookup(ident, cols):
@@ -529,7 +637,7 @@ def backup():
     with zipfile.ZipFile(buf, "w") as z:
         for row in db().execute("SELECT id,fields,source,photo FROM poses ORDER BY seq"):
             z.writestr(row["id"] + ".jpg", row["photo"])
-            items.append(dict(clean(json.loads(row["fields"])), id=row["id"], source=row["source"]))
+            items.append(dict(clean(json.loads(row["fields"]), stored=True), id=row["id"], source=row["source"]))
         z.writestr("library.json", pack(dict(version=1, poses=items)))
         z.writestr(CHARACTER_FILE, pack(character_items(db())))
     buf.seek(0)
@@ -559,7 +667,7 @@ def restore():
             heroes = character_export(json.loads(z.read(CHARACTER_FILE)))
         seen = set()
         for item in data["poses"]:
-            fields = clean(item)
+            fields = clean(item, stored=True)
             ident = item.get("id", "")
             if not isinstance(ident, str) or not re.fullmatch("[a-f0-9]{64}", ident) or ident in seen:
                 raise ValueError("備份識別碼有誤。")

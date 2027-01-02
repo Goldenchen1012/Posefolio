@@ -168,6 +168,14 @@ export function resolveFrame(pose,choice="auto"){
   if(!choice)return null;
   if(choice!=="auto")return frames[choice];
   if(!pose)return null;
+  const frame=autoFrame(pose),limbs=pose.limbs||{};
+  // A chosen leg position must stay in frame; a chosen hand gesture at least
+  // needs the adaptive crop when the category alone would crop the upper body.
+  if(limbs.legs?.left||limbs.legs?.right)return frames["full-body shot"];
+  if((limbs.hands?.left||limbs.hands?.right)&&frame.portrait)return frames.adaptive;
+  return frame;
+}
+function autoFrame(pose){
   const category=pose.category||"";
   if(/^(躺姿|臥姿|俯臥|側躺|仰躺|側臥|仰臥|趴姿)$/.test(category))return frames.reclining;
   if(/^(坐姿|跪姿|蹲姿)$/.test(category))return frames.bent;

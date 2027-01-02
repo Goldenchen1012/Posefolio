@@ -93,6 +93,14 @@ export function promptSync(form,onChange){
   return {
     pending,failure,
     ready(installed){available=installed;if(!available)toggle.checked=false},
+    // A source field rewritten by another control (hand and leg options)
+    // must not be re-translated over the English written with it.
+    hold(source,status="已隨手腳動作更新"){
+      if(!current?.fields)return;
+      cancel(find(current,source));
+      jobs.add({item:current,source,status});
+      render();
+    },
     show(item){current=item;render()},
     remove(item){
       for(const job of jobs)if(job.item===item)cancel(job);

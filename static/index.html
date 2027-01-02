@@ -253,6 +253,30 @@
         <textarea id="edit-prompt" name="prompt" rows="5" maxlength="3000" spellcheck="false" required placeholder="可自動翻譯、手動調整或沿用中文描述"></textarea>
       </div>
       <div class="line"><button type="button" class="link" id="useZh">沿用中文描述</button><button type="button" class="link right" id="copyPose"><i data-i="copy"></i>複製動作</button></div>
+      <details id="limbs" class="limbs">
+        <summary><i data-i="tune"></i>手部與腿部動作<i data-i="down" class="right"></i></summary>
+        <small class="lookNote">預設沿用原圖動作。選擇後會移除原本寫到該部位的句子，並在中文描述與英文提示詞結尾加入新句子。</small>
+        <div class="limbGroup" data-group="hands" id="limbHands">
+          <strong>手部</strong>
+          <div class="limbRow">
+            <label class="field">左手<select id="limb-hands-left"></select></label>
+            <label class="field">右手<select id="limb-hands-right"></select></label>
+            <label class="field">雙手<select id="limb-hands-both"></select></label>
+          </div>
+        </div>
+        <div class="limbGroup" data-group="legs" id="limbLegs">
+          <strong>腿部</strong><small class="limbHint" id="limbLegsHint" hidden>半身或特寫拍不到腿部，已停用。</small>
+          <div class="limbRow">
+            <label class="field">左腿<select id="limb-legs-left"></select></label>
+            <label class="field">右腿<select id="limb-legs-right"></select></label>
+            <label class="field">雙腿<select id="limb-legs-both"></select></label>
+          </div>
+        </div>
+        <div class="line limbFoot">
+          <small id="limbNote" role="status">目前沿用原圖動作。</small>
+          <button type="button" class="link right" id="limbRestore" hidden>↺ 還原原圖動作</button>
+        </div>
+      </details>
       <details id="looks" open>
         <summary><i data-i="tune"></i>人物外貌、服裝與場景<i data-i="down" class="right"></i></summary>
         <small class="lookNote">這些欄位保留照片的辨識結果。女主角設定會另外儲存，可在原景生圖勾選沿用。</small>

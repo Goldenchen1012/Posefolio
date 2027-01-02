@@ -1084,6 +1084,80 @@ const py=spawn("python",["tests/test_server.py"],{stdio:["ignore","pipe","inheri
     await heroineSet(()=>page.uncheck("#charUsePrompt"));
     assert.match(await byMode("turbo"),/solo, 1 adult woman, young adult woman, 24 years old, Japanese/);
     await heroineSet(()=>page.check("#charUsePrompt"));
+    // Hand and leg options in the pose editor replace only their own clauses.
+    await heroineSet(()=>page.uncheck("#charUsePrompt"));
+    const seed={description:"雙膝跪地，小腿向後收。身體前傾，一手撐地，另一手輕搭椅背。頭部轉向鏡頭，視線越過肩側。",
+      prompt:"Kneel on both knees with the shins folded back. Lean forward in three-quarter profile, brace one palm on the floor and rest the other hand on the back of a chair. Turn the head over the shoulder to look into the camera."};
+    const editorPose=async()=>{await click("#detail");await wait("#editor[open]")};
+    const editorFields=()=>page.evaluate(()=>({description:document.querySelector('[name=description]').value,prompt:document.querySelector('[name=prompt]').value}));
+    const storedPose=()=>page.evaluate(async()=>{const r=await (await fetch("/api/library")).json();return r.poses.find(p=>p.name==="跪姿倚靠椅背")});
+    await editorPose();
+    assert.deepEqual(await editorFields(),seed);
+    await click("#limbs > summary");
+    assert.equal(await page.isVisible("#limbRestore"),false);
+    assert.match(await page.innerText("#limbNote"),/沿用原圖動作/);
+    await page.selectOption("#limb-hands-left",{label:"撫摸鎖骨"});
+    let limbPrompt=(await editorFields()).prompt;
+    assert.match(limbPrompt,/^Kneel on both knees with the shins folded back\./);
+    assert.match(limbPrompt,/Lean forward in three-quarter profile\./);
+    assert.doesNotMatch(limbPrompt,/palm on the floor|back of a chair/);
+    assert.match(limbPrompt,/Lightly touching her left collarbone with her fingertips\.$/);
+    let limbZh=(await editorFields()).description;
+    assert.doesNotMatch(limbZh,/一手撐地|另一手/);
+    assert.match(limbZh,/頭部轉向鏡頭，視線越過肩側。左手指尖輕撫左側鎖骨。$/);
+    // Only the hand clauses go; the kneeling legs stay as photographed.
+    assert.match(await page.innerText("#limbNote"),/已移除 2 段.*請確認另一邊/);
+    assert.equal(await page.isVisible("#limbRestore"),true);
+    // 雙手 sets and locks both sides; picking one side again unlocks them.
+    await page.selectOption("#limb-hands-both",{label:"交叉抱胸"});
+    assert.equal(await page.isDisabled("#limb-hands-left"),true);
+    limbPrompt=(await editorFields()).prompt;
+    assert.doesNotMatch(limbPrompt,/collarbone/);
+    assert.match(limbPrompt,/Crossing her arms over her chest\.$/);
+    await page.selectOption("#limb-legs-left",{label:"單膝曲起"});
+    assert.match((await editorFields()).prompt,/Bending her left knee with her left foot flat on the surface\.$/);
+    assert.match((await editorFields()).description,/左膝，左腳踩在面上。$/);
+    // 半身 cannot show the legs: options are disabled and the choice is dropped.
+    await page.selectOption("#editCategory",{label:"半身"});
+    await page.waitForFunction(()=>!document.querySelector("#limbNote").textContent.includes("單膝"));
+    assert.equal(await page.isVisible("#limbLegsHint"),true);
+    assert.equal(await page.locator("#limb-legs-left option:not([disabled])").count(),1);
+    assert.doesNotMatch((await editorFields()).prompt,/Bending her left knee/);
+    await page.selectOption("#editCategory",{label:"跪姿"});
+    assert.equal(await page.isVisible("#limbLegsHint"),false);
+    await page.selectOption("#limb-legs-left",{label:"單膝曲起"});
+    await click("#save");
+    await page.waitForFunction(()=>!document.querySelector("#editor").open);
+    let saved=await storedPose();
+    assert.deepEqual(saved.limbs.hands,{left:"arms-crossed",right:"arms-crossed"});
+    assert.equal(saved.limbs.legs.left,"knee-bend");
+    assert.deepEqual(saved.limbs.original,seed);
+    assert.match(saved.prompt,/Crossing her arms over her chest\. Bending her left knee/);
+    // A chosen leg position switches the automatic framing to the full body.
+    await page.waitForFunction(()=>document.querySelector("#photoFrame").options[0].text==="自動 · 全身");
+    await page.selectOption("#promptMode","turbo");
+    assert.match(await currentPrompt(),/Bending her left knee with her left foot flat on the surface/);
+    await page.fill("#query","撫摸鎖骨");
+    assert.equal(await page.locator("#count").innerText(),"0");
+    await page.fill("#query","交叉抱胸");
+    assert.equal(await page.locator("#count").innerText(),"1");
+    await page.fill("#query","");
+    // Reopening shows the stored choices; 還原原圖動作 returns the photo's own pose.
+    await editorPose();
+    assert.equal(await page.inputValue("#limb-hands-both"),"arms-crossed");
+    assert.equal(await page.inputValue("#limb-legs-left"),"knee-bend");
+    assert.match(await page.innerText("#limbNote"),/已套用：雙手 交叉抱胸、左腿 單膝曲起/);
+    await click("#limbRestore");
+    assert.deepEqual(await editorFields(),seed);
+    assert.match(await page.innerText("#limbNote"),/已還原原圖動作/);
+    assert.equal(await page.isVisible("#limbRestore"),false);
+    await click("#save");
+    await page.waitForFunction(()=>!document.querySelector("#editor").open);
+    saved=await storedPose();
+    assert.equal(saved.limbs,undefined);
+    assert.deepEqual({description:saved.description,prompt:saved.prompt},seed);
+    await page.waitForFunction(()=>document.querySelector("#photoFrame").options[0].text==="自動 · 屈膝全身");
+    await heroineSet(()=>page.check("#charUsePrompt"));
     await click("#manage");await wait("#data[open]");
     await download("#charExport","characters.json");
     await page.setInputFiles("#charImportFile",work+"/characters.json");
