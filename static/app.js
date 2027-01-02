@@ -297,7 +297,10 @@ function showLimbNote(text,warn=false){
 }
 function limbBase(){
   const st=limb.state;
-  return st?.original||{description:editForm.elements.description.value,prompt:editForm.elements.prompt.value};
+  if(st?.original)return st.original;
+  // Hand and leg options start from the motion only, never from a pasted summary.
+  const fields=editForm.elements;
+  return {description:motionOnly(fields.description.value),prompt:motionOnly(fields.prompt.value)};
 }
 function setLimbFields(zh,en){
   sync.hold("description");
@@ -507,7 +510,30 @@ function fill(item){
   limb.state=normalizeLimbs(limbCatalog,item.fields?.limbs,limbCategory());
   renderLimbSelects();syncLimbSelects();
   showLimbNote(isSet(limb.state)?limbSummary():"目前沿用原圖動作。");
+  refreshCleanPose();
 }
+// A pasted appearance/outfit/scene summary inside the motion fields adds a
+// second person to the prompt. Offer to move it out of the way.
+function summaryLeft(){
+  const fields=editForm.elements;
+  return fields.description.value.trim()&&(motionOnly(fields.description.value)!==fields.description.value.trim()||
+    motionOnly(fields.prompt.value)!==fields.prompt.value.trim());
+}
+function refreshCleanPose(){
+  const button=$("cleanPose"),editable=!!activeDraft?.fields;
+  button.hidden=!editable||!summaryLeft();
+}
+$("cleanPose").onclick=()=>{
+  const fields=editForm.elements,zh=motionOnly(fields.description.value),en=motionOnly(fields.prompt.value);
+  if(!zh||!en)return toast("動作欄只有外貌、服裝或場景摘要，沒有動作。請手動補上動作。");
+  if(limb.state){
+    const original=limb.state.original||{description:fields.description.value,prompt:fields.prompt.value};
+    limb.state.original={description:motionOnly(original.description),prompt:motionOnly(original.prompt)};
+    applyLimbChange();
+  }else setLimbFields(zh,en);
+  refreshCleanPose();
+  toast("已清理動作欄中的外貌、服裝或場景摘要");
+};
 let previousDraft=null, originalPoints=[];
 async function edit(p){
   const token=++run;
@@ -590,6 +616,7 @@ editForm.oninput=e=>{
   if(manual&&!existing)batchView(false);
   if(field==="category"){refreshNames();revalidateLimbs()}
   updatePoseTags();
+  refreshCleanPose();
 };
 editForm.onsubmit=e=>{e.preventDefault();$("save").click()};
 $("useZh").onclick=()=>{
@@ -634,6 +661,7 @@ $("skip").onclick=()=>{
 editor.oncancel=e=>{if(saving||(queue.length&&!confirm("放棄尚未儲存的照片與編輯？")))e.preventDefault()};
 editor.onclose=()=>{
   activeDraft=null;draftCategories.clear();refreshCategories();sync.reset();run++;busy=false;existing=null;
+  $("cleanPose").hidden=true;
   limb.state=null;
   batchDefaults.character=null;poseRole.bind(batchDefaults,true);
   $("poseRoleBar").inert=editForm.inert=false;$("remove").disabled=false;
@@ -654,22 +682,31 @@ $("save").onclick=async()=>{
     return toast("英文尚未同步，請重試、手動填寫英文或取消勾選自動同步。");
   }
   // Check the whole batch before the first write. A pasted model summary
-  // belongs in the separate appearance, outfit and scene fields.
+  // belongs in the separate appearance, outfit and scene fields, so drop it
+  // automatically; keep blocking when nothing but the summary is left.
   const drafts=existing?[readFields()]:queue.map(q=>q.fields);
+  let cleaned=false;
   for(const [i,fields] of drafts.entries()){
     if(!fields)continue;
-    const field=["description","prompt"].find(k=>fields[k]&&motionOnly(fields[k])!==fields[k].trim());
-    if(field){
+    const zh=fields.description?.trim()?motionOnly(fields.description):fields.description,
+      en=fields.prompt?.trim()?motionOnly(fields.prompt):fields.prompt;
+    if(zh===fields.description?.trim()&&en===fields.prompt?.trim())continue;
+    if((fields.description?.trim()&&!zh)||(fields.prompt?.trim()&&!en)){
       if(!existing){current=i;batchView()}
-      editForm.elements[field].focus();
-      return toast("動作欄混入外貌、服裝或場景摘要，請移到下方對應欄位。");
+      editForm.elements[zh?"prompt":"description"].focus();
+      return toast("動作欄只有外貌、服裝或場景摘要，沒有動作。請補上動作，外貌與服裝請填下方對應欄位。");
     }
+    fields.description=zh;fields.prompt=en;cleaned=true;
+    const draft=existing||queue[i];
+    if(draft===activeDraft)setLimbFields(zh,en);
+    if(draft===activeDraft&&limb.state)limb.state.original={description:zh,prompt:en};
   }
+  if(cleaned)refreshCleanPose();
   if(existing&&!editForm.reportValidity())return;
   saving=true;$("poseRoleBar").inert=true;$("save").disabled=true;$("skip").disabled=true;editForm.inert=true;
   try{
     if(existing){
-      await api("poses/"+existing.id,{...existing,...readFields(),character:activeDraft.character??null,refreshPoints:!!previousDraft},"PUT");editor.close();await load();toast("已更新姿勢");return;
+      await api("poses/"+existing.id,{...existing,...drafts[0],character:activeDraft.character??null,refreshPoints:!!previousDraft},"PUT");editor.close();await load();toast("已更新姿勢");return;
     }
     const first=queue.findIndex(q=>q.fields&&["name","description","prompt"].some(k=>!q.fields[k]?.trim()));
     if(first!==-1){current=first;batchView();editForm.reportValidity();toast("請先補齊第 "+(first+1)+" 張的名稱與描述，或移除此張。");return}

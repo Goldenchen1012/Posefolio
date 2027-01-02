@@ -35,10 +35,37 @@ function stripSummary(text){
   return text;
 }
 export function motionOnly(text=""){
-  const raw=text.trim();
+  const raw=stripLeadingSummary(text.trim());
   if(!metadataHeading.test(raw)&&!subjectHeader.test(raw))return stripSummary(raw);
   const labeled=raw.split(/(?:^|[\s;；。])(?:body pose|pose|action|gesture|動作(?:提示詞)?|姿勢(?:描述)?)\s*[:：]\s*/i);
   return labeled.map(part=>stripSummary(part.split(metadataHeading,1)[0].trim())).filter(Boolean).join(" ");
+}
+
+// A pasted vision summary can join the person, outfit and scene with commas
+// instead of semicolons, e.g. "Single, young adult woman, 24 years old,
+// Japanese, pale, translucent, long dark brown curled hair, light makeup,
+// black cotton underwear, on a beach, natural light, eye level, cool tone."
+// Kept in the motion field it adds a second woman and fights the heroine and
+// the chosen outfit, so drop the leading comma-separated run of such details.
+const identityPiece=/\b(?:solo|single|one|1|young|adult|woman|women|female|man|men|years? old|aged?|Japanese|Korean|Chinese|Asian|Caucasian|Latina|Black|Middle Eastern)\b|單人|女性|男性|\d+\s*歲|日本人|中國人|韓國人/i;
+const appearancePiece=/\b(?:hair|haircut|ponytail|bun|bob|curls?|curled|wavy|straight|makeup|skin|pale|fair|translucent|luminous|freckles?|eyes?|lips|slim|slender|curvy|petite|tall)\b|髮|妝|膚|白皙|透光|唇|身材|纖細|高挑|微胖/i;
+const scenePiece=/\b(?:light|lighting|tones?|level|angle|view|close-up|full[- ]body|three-quarter|indoor|outdoor|beach|park|room|studio|street|background)\b|海灘|海邊|公園|戶外|室內|自然光|窗光|平視|仰視|俯視|冷調|暖調|色調|攝影棚|咖啡/i;
+const summaryStart=/^\s*(?:(?:solo|single|1 adult woman)\s*[,，]\s*)*(?:young )?(?:adult )?(?:woman|women|female)\b|^\s*(?:單人|一名成年女性|年輕成年女性|成年女性)/i;
+// "Woman leaning against a wall, holding a bag" is the motion itself.
+const motionPiece=/\b(?:lean|stand|sit|kneel|squat|lie|lying|walk|hold|holding|look|looking|smile|smiling|raise|touch|turn|bend|spread|rest|cross)\w*|\b(?:arm|hand|hands|leg|legs|knee|knees|shoulder|elbow|wrist|finger)\w*\b|手|腿|臂|膝|肩|肘|腕|指|頭|坐|站|躺|跪|蹲|倚|靠|撫|抱|握|撩|撥|望|看|笑/i;
+const metaPiece=piece=>!motionPiece.test(piece)&&(identityPiece.test(piece)||appearancePiece.test(piece)||garmentCue.test(piece)||scenePiece.test(piece));
+function stripLeadingSummary(text){
+  const sentences=text.match(/[^.!?。！？]+[.!?。！？]*/g);
+  if(!sentences?.length||!summaryStart.test(sentences[0]))return text;
+  const head=sentences[0],end=/[.!?。！？]\s*$/.exec(head)?.[0]||"";
+  const pieces=(end?head.slice(0,-end.length):head).split(/[,，、;；]\s*/).filter(Boolean);
+  let cut=0;
+  while(cut<pieces.length&&metaPiece(pieces[cut]))cut++;
+  // One incidental word ("Standing, smiling") is not a pasted summary.
+  if(cut<2)return text;
+  // A fully descriptive first sentence is dropped together with its period.
+  const rest=pieces.slice(cut).join(", ")+(cut<pieces.length?end:"");
+  return [rest,...sentences.slice(1)].filter(Boolean).join(" ").trim();
 }
 
 export function poseMotion(pose){

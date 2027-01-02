@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const work="tests/results";
 fs.mkdirSync(work,{recursive:true});
-const py=spawn("python",["tests/test_server.py"],{stdio:["ignore","pipe","inherit"],windowsHide:true});
+const py=spawn(process.env.PYTHON||"python",["tests/test_server.py"],{stdio:["ignore","pipe","inherit"],windowsHide:true});
 (async()=>{
   let browser;
   try {
@@ -143,17 +143,18 @@ const py=spawn("python",["tests/test_server.py"],{stdio:["ignore","pipe","inheri
     await page.uncheck("#legacyPrompt");
     await click("#detail");
     await click("#save");
-    await wait("#toast:has-text('動作欄混入')");
+    await wait("#toast:has-text('動作欄只有外貌')");
     assert.ok(await page.isVisible("#editor"));
     await click("#editor .close");
     await page.selectOption("#photoFrame","auto");
     await page.locator(".tile").nth(6).click();
+    await page.waitForSelector("#motionNotice:visible");
     assert.match(await page.innerText("#motionNotice"),/名稱與標籤/);
     for(const mode of ["turbo","natural","multi","compact"]){
       await page.selectOption("#promptMode",mode);
       const text=await currentPrompt();
       assert.match(text,/leaning slightly to one side, holding both hands together, looking directly at the camera/i);
-      for(const word of ["Japanese","24","cotton shirt","beach","cool tones"])assert.equal(text.split(word).length,2);
+      for(const word of ["Japanese","24","cotton shirt","beach","cool tones"])assert.equal(text.split(word).length,2,mode+" "+word+": "+text);
       assert.doesNotMatch(text,/cotton blouse|light makeup|年輕成年女性|on a beach|source photo/);
     }
     await page.locator(".tile").nth(7).click();
@@ -1227,6 +1228,50 @@ const py=spawn("python",["tests/test_server.py"],{stdio:["ignore","pipe","inheri
     await page.setInputFiles("#cfile",work+"/legacy.json");
     await page.waitForFunction(()=>Array.from(document.querySelector("#pose").options).some(o=>o.text.includes("測試二")));
     assert.equal(errors.length,0);
+    // A comma-joined summary pasted in front of the motion must not add a
+    // second woman. Run last: it reloads the studio with one extra pose.
+    await page.goto("http://127.0.0.1:"+port+"/");
+    await page.waitForSelector(".tile");
+    let messyPose=null;
+    await page.route("**/api/library",async route=>{
+      const response=await route.fetch(),data=await response.json();
+      const messy={...data.poses[0],id:"messy-summary-pose",name:"摘要動作",category:"站姿",tags:["直視鏡頭","微笑"],
+        prompt:"Single, young adult woman, 24 years old, Japanese, pale, translucent, long dark brown curled hair, light makeup, black cotton underwear, on a beach, natural light, eye level, cool tone. Standing upright, sweeping her hair behind her right ear.",
+        description:"單人，年輕成年女性，24歲，日本人，白皙透光，深棕色捲髮長髮，淡妝，黑色棉內衣，戶外海灘，自然光，平視，冷調.站直，用右手把耳邊的頭髮撥到耳後。",
+        outfit:"黑色棉內衣",outfitPrompt:"black cotton lingerie",scene:"水岸步道",scenePrompt:"a riverside boardwalk, natural light, eye-level"};
+      delete messy.limbs;
+      messyPose=messy;
+      data.poses.push(messy);
+      await route.fulfill({response,json:data});
+    },{times:1});
+    let savedMessy=null;
+    await page.route(/\/api\/poses\/messy-summary-pose(\?.*)?$/,async route=>{
+      if(route.request().method()==="PUT"){
+        savedMessy=route.request().postDataJSON();
+        return route.fulfill({status:200,json:{...savedMessy,id:"messy-summary-pose"}});
+      }
+      await route.fulfill({status:200,json:messyPose});
+    });
+    await page.reload();
+    await page.locator(".tile:has-text('摘要動作')").click();
+    await page.waitForSelector("#motionNotice:visible");
+    assert.match(await page.innerText("#motionNotice"),/已略過/);
+    for(const mode of ["turbo","natural","multi","compact"]){
+      await page.selectOption("#promptMode",mode);
+      const text=await currentPrompt();
+      assert.doesNotMatch(text,/Single, young adult woman|curled hair|, light makeup,|light makeup, black|on a beach|black cotton underwear|cool tone/i,mode+": "+text);
+      assert.match(text,/sweeping her hair behind her right ear/);
+    }
+    // The editor offers the cleanup and saving applies it to both fields.
+    await click("#detail");
+    assert.ok(await page.isVisible("#cleanPose"));
+    await shot("editor-clean-pose");
+    await click("#save");
+    await wait("#toast:has-text('已更新姿勢')");
+    assert.ok(savedMessy);
+    assert.equal(savedMessy.prompt,"Standing upright, sweeping her hair behind her right ear.");
+    assert.equal(savedMessy.description,"站直，用右手把耳邊的頭髮撥到耳後。");
+    assert.equal(savedMessy.outfitPrompt,"black cotton lingerie");
     console.log("Playwright checks passed");
   } finally { if(browser)await browser.close();py.kill() }
 })().catch(e=>{console.error(e);process.exitCode=1});
