@@ -59,7 +59,8 @@ export async function api(path,body,method,headers={}){
   return r.headers.get("Content-Type")?.includes("application/json")?r.json():r.blob();
 }
 export function saveBlob(blob,name){
-  const a=el("a"); a.href=URL.createObjectURL(blob);a.download=name;a.click();
+  const a=el("a"); a.href=URL.createObjectURL(blob);a.download=name;a.hidden=true;
+  document.body.append(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 }
 export async function copy(text,message="已複製提示詞"){

@@ -1,0 +1,204 @@
+{
+  "version": 1,
+  "groups": [
+    {
+      "key": "ethnicity", "name": "人種", "type": "select", "default": "japanese",
+      "options": [
+        {"id": "japanese", "name": "日本人", "en": "Japanese woman, East Asian features", "adj": "Japanese"},
+        {"id": "korean", "name": "韓國人", "en": "Korean woman, East Asian features", "adj": "Korean"},
+        {"id": "taiwanese", "name": "台灣人", "en": "Taiwanese woman, East Asian features", "adj": "Taiwanese"},
+        {"id": "chinese", "name": "華人（中國）", "en": "Chinese woman, East Asian features", "adj": "Chinese"},
+        {"id": "southeast", "name": "東南亞（泰／越／菲）", "en": "Southeast Asian woman", "adj": "Southeast Asian"},
+        {"id": "eurasian", "name": "日歐混血", "en": "Eurasian woman of Japanese and European heritage", "adj": "Eurasian (Japanese-European)"},
+        {"id": "nordic", "name": "白人（北歐）", "en": "Northern European woman with light features", "adj": "Nordic"},
+        {"id": "slavic", "name": "白人（東歐）", "en": "Slavic woman", "adj": "Slavic"},
+        {"id": "mediterranean", "name": "白人（地中海）", "en": "Mediterranean woman with olive skin", "adj": "Mediterranean"},
+        {"id": "latina", "name": "拉丁裔", "en": "Latina woman", "adj": "Latina"},
+        {"id": "middleeast", "name": "中東", "en": "Middle Eastern woman", "adj": "Middle Eastern"},
+        {"id": "southasian", "name": "印度／南亞", "en": "South Asian woman", "adj": "South Asian"}
+      ]
+    },
+    {
+      "key": "age", "name": "年齡感", "type": "grid", "default": "22-26",
+      "options": [
+        {"id": "18-21", "name": "18–21 歲清新", "hint": "剛成年、清純感", "en": "20-year-old young adult woman, fresh and youthful look", "age": 20, "tag": "fresh youthful look"},
+        {"id": "22-26", "name": "22–26 歲年輕女性", "hint": "預設，最常見寫真年齡", "en": "24-year-old young adult woman", "age": 24, "tag": ""},
+        {"id": "27-32", "name": "27–32 歲輕熟", "hint": "知性、略帶成熟", "en": "30-year-old woman, lightly mature and sophisticated", "age": 30, "tag": "lightly mature and sophisticated"},
+        {"id": "33-40", "name": "33–40 歲成熟", "hint": "成熟韻味", "en": "36-year-old mature woman", "age": 36, "tag": "mature"},
+        {"id": "41-50", "name": "41–50 歲熟女", "hint": "熟女氣質", "en": "45-year-old woman", "age": 45, "tag": ""},
+        {"id": "50plus", "name": "50 歲以上", "hint": "年長女性", "en": "55-year-old woman", "age": 55, "tag": ""}
+      ]
+    },
+    {
+      "key": "hair", "name": "髮型", "type": "grid", "default": "highPonytail", "custom": true,
+      "options": [
+        {"id": "highPonytail", "name": "高馬尾＋碎瀏海", "en": "high ponytail with wispy see-through bangs", "tag": "high ponytail with wispy see-through bangs", "style": "hair in a high ponytail with wispy see-through bangs"},
+        {"id": "lowPonytail", "name": "低馬尾＋側分", "en": "low ponytail with a side part", "tag": "low ponytail with a side part", "style": "hair in a low ponytail with a side part"},
+        {"id": "twinTails", "name": "雙馬尾", "en": "twin tails", "tag": "twin tails", "style": "twin tails"},
+        {"id": "bun", "name": "丸子頭", "en": "hair in a bun", "tag": "hair in a bun", "style": "hair in a neat bun"},
+        {"id": "updo", "name": "後腦盤髮", "en": "hair in an elegant updo", "tag": "hair in an elegant updo", "style": "hair in an elegant updo"},
+        {"id": "bob", "name": "鮑伯短髮", "en": "a short bob haircut", "tag": "a short bob haircut", "style": "hair in a short bob cut"},
+        {"id": "shoulderIn", "name": "內彎肩上髮", "en": "shoulder-length hair curled inward at the ends", "tag": "shoulder-length hair curled inward at the ends", "style": "shoulder-length hair curled inward at the ends"},
+        {"id": "midAir", "name": "中長直髮＋空氣瀏海", "en": "medium-length straight hair with airy bangs", "tag": "medium-length straight hair with airy bangs", "style": "medium-length straight hair with airy bangs"},
+        {"id": "waistLong", "name": "及腰長直髮", "en": "waist-length straight hair", "tag": "waist-length straight hair", "style": "waist-length straight hair"},
+        {"id": "bigWaves", "name": "大波浪長髮", "en": "long hair with big soft waves", "tag": "long hair with big soft waves", "style": "long hair with big soft waves"},
+        {"id": "mediumWaves", "name": "微捲中長髮", "en": "medium-length softly wavy hair", "tag": "medium-length softly wavy hair", "style": "medium-length softly wavy hair"},
+        {"id": "hime", "name": "公主切", "en": "hime cut with straight bangs and cheek-length side locks", "tag": "hime cut with straight bangs and cheek-length side locks", "style": "hair in a hime cut with straight bangs and cheek-length side locks"},
+        {"id": "sideBraid", "name": "側編髮", "en": "hair in a loose side braid", "tag": "hair in a loose side braid", "style": "hair in a loose side braid"},
+        {"id": "twinBraids", "name": "雙麻花辮", "en": "two long braids", "tag": "two long braids", "style": "two long braids"},
+        {"id": "centerLong", "name": "中分長髮", "en": "long hair with a center part", "tag": "long hair with a center part", "style": "long center-parted hair"},
+        {"id": "messyLong", "name": "慵懶凌亂長髮", "en": "long messy natural hair", "tag": "long messy natural hair", "style": "long messy natural hair"}
+      ]
+    },
+    {
+      "key": "hairColor", "name": "髮色", "type": "swatch", "default": "darkBrown", "custom": true,
+      "options": [
+        {"id": "black", "name": "黑", "color": "#1b1a1d", "en": "black hair", "adj": "black"},
+        {"id": "darkBrown", "name": "深棕", "color": "#3a2417", "en": "dark brown hair", "adj": "dark brown"},
+        {"id": "lightBrown", "name": "淺棕", "color": "#8a5a3b", "en": "light brown hair", "adj": "light brown"},
+        {"id": "milkTea", "name": "奶茶棕", "color": "#a9896b", "en": "milk-tea beige brown hair", "adj": "milk-tea beige brown"},
+        {"id": "ashBlonde", "name": "亞麻金", "color": "#c9b08a", "en": "ash blonde hair", "adj": "ash blonde"},
+        {"id": "blonde", "name": "亮金", "color": "#e5c877", "en": "blonde hair", "adj": "blonde"},
+        {"id": "pinkBrown", "name": "粉棕", "color": "#b8747a", "en": "pinkish brown hair", "adj": "pinkish brown"},
+        {"id": "redBrown", "name": "紅棕", "color": "#8c3b22", "en": "reddish brown hair", "adj": "reddish brown"},
+        {"id": "wineRed", "name": "酒紅", "color": "#5e1f2c", "en": "wine red hair", "adj": "wine red"},
+        {"id": "silver", "name": "灰白銀髮", "color": "#c4c5ca", "en": "silver grey hair", "adj": "silver grey"},
+        {"id": "blueBlack", "name": "藍黑", "color": "#1c2238", "en": "blue-black hair", "adj": "blue-black"},
+        {"id": "highlights", "name": "挑染（棕＋金）", "color": "#4a2f1d", "accent": "#d8b46a", "en": "dark brown hair with golden highlights", "adj": "dark brown with golden highlights"},
+        {"id": "innerColor", "name": "耳圈染", "color": "#231a1c", "accent": "#d9608a", "en": "black hair with pink inner colour", "adj": "black with pink inner colour"}
+      ]
+    },
+    {
+      "key": "makeup", "name": "妝容", "type": "grid", "default": "natural", "custom": true,
+      "options": [
+        {"id": "natural", "name": "自然淡妝", "en": "natural light makeup with soft rosy cheeks", "tag": "natural light makeup with soft rosy cheeks"},
+        {"id": "bare", "name": "素顏", "en": "bare face, no makeup", "tag": "a bare face, no makeup"},
+        {"id": "jpCheek", "name": "日系可愛腮紅", "en": "sweet Japanese-style makeup with rosy cheeks", "tag": "sweet Japanese-style makeup with rosy cheeks"},
+        {"id": "korean", "name": "韓系清透水光", "en": "dewy Korean glass-skin makeup", "tag": "dewy Korean glass-skin makeup"},
+        {"id": "peach", "name": "桃花眼影", "en": "peachy eyeshadow", "tag": "peachy eyeshadow"},
+        {"id": "redLip", "name": "紅唇", "en": "red lipstick", "tag": "red lipstick"},
+        {"id": "smoky", "name": "煙燻眼妝", "en": "smoky eye makeup", "tag": "smoky eye makeup"},
+        {"id": "nude", "name": "裸色系", "en": "nude-toned makeup", "tag": "nude-toned makeup"},
+        {"id": "mature", "name": "成熟知性", "en": "sophisticated makeup with defined brows", "tag": "sophisticated makeup with defined brows"},
+        {"id": "catEye", "name": "貓眼眼線", "en": "cat-eye winged eyeliner", "tag": "cat-eye winged eyeliner"}
+      ]
+    },
+    {
+      "key": "expression", "name": "表情", "type": "grid", "default": "smile", "custom": true,
+      "options": [
+        {"id": "smile", "name": "淺笑看鏡頭", "en": "gentle smile, looking at the camera", "tag": "gentle smile, looking at the camera"},
+        {"id": "smileClosed", "name": "溫柔微笑閉眼", "en": "warm smile with eyes closed", "tag": "warm smile with eyes closed"},
+        {"id": "overShoulder", "name": "回眸淺笑", "en": "looking back over the shoulder with a slight smile", "tag": "looking back over the shoulder with a slight smile"},
+        {"id": "laugh", "name": "開懷大笑", "en": "laughing openly", "tag": "laughing openly"},
+        {"id": "shy", "name": "害羞低頭", "en": "shy look with head tilted down", "tag": "shy look with head tilted down"},
+        {"id": "relaxed", "name": "慵懶放鬆", "en": "relaxed, dreamy expression", "tag": "relaxed, dreamy expression"},
+        {"id": "flirty", "name": "誘惑挑逗", "en": "alluring flirty gaze", "tag": "alluring flirty gaze"},
+        {"id": "focus", "name": "專注認真", "en": "focused, serious expression", "tag": "focused, serious expression"},
+        {"id": "surprised", "name": "驚訝", "en": "surprised expression", "tag": "surprised expression"},
+        {"id": "pout", "name": "嘟嘴俏皮", "en": "playful pout", "tag": "playful pout"},
+        {"id": "pensive", "name": "若有所思", "en": "thoughtful expression", "tag": "thoughtful expression"},
+        {"id": "pose", "name": "沿用參考姿勢表情", "icon": "↺", "hint": "以參考姿勢描述的表情為準", "en": "", "tag": ""}
+      ]
+    }
+  ],
+  "body": [
+    {
+      "key": "height", "name": "身高／腿長", "type": "select", "default": "tall",
+      "options": [
+        {"id": "petite", "name": "嬌小（148–155cm）", "hint": "身形小巧、腿比例較短", "en": "a petite 150cm woman", "tag": "petite, 150cm", "figure": {"height": 0.92, "leg": 0.9}},
+        {"id": "medium", "name": "中等（156–163cm）", "hint": "一般身高", "en": "an average-height 160cm woman", "tag": "average height, 160cm", "figure": {"height": 1, "leg": 1}},
+        {"id": "tall", "name": "高挑修長", "hint": "預設，腿長比例佳", "en": "a tall slender 170cm woman with long legs", "tag": "tall slender, 170cm, long legs", "figure": {"height": 1.06, "leg": 1.12}},
+        {"id": "super", "name": "超模（170cm 以上）", "hint": "模特兒身材", "en": "a 178cm runway-model figure", "tag": "178cm runway-model figure", "figure": {"height": 1.11, "leg": 1.2}},
+        {"id": "eight", "name": "八頭身長腿", "hint": "極長腿、細長身形", "en": "an eight-heads-tall slender figure with very long legs", "tag": "eight-heads-tall figure with very long legs", "figure": {"height": 1.05, "leg": 1.28}}
+      ]
+    },
+    {
+      "key": "waist", "name": "腰圍粗細", "type": "select", "default": "slim",
+      "options": [
+        {"id": "xs", "name": "極細", "hint": "腰側幾乎內凹", "en": "a very slim waist", "tag": "very slim waist", "figure": {"waist": 0.8}},
+        {"id": "slim", "name": "纖細", "hint": "預設，腰線明顯內收", "en": "a slim waist", "tag": "slim waist", "figure": {"waist": 0.9}},
+        {"id": "normal", "name": "一般", "hint": "自然腰身", "en": "", "tag": "", "figure": {"waist": 1.05}},
+        {"id": "soft", "name": "微肉", "hint": "柔和略圓", "en": "a soft slightly plump waist", "tag": "soft slightly plump waist", "figure": {"waist": 1.2}},
+        {"id": "plump", "name": "豐腴", "hint": "腰腹圓潤", "en": "a plump, rounded waist", "tag": "plump rounded waist", "figure": {"waist": 1.4}}
+      ]
+    },
+    {
+      "key": "hips", "name": "臀部飽滿度", "type": "select", "default": "normal",
+      "options": [
+        {"id": "flat", "name": "平坦", "hint": "臀線較直", "en": "slim, flat hips", "tag": "slim flat hips", "figure": {"hips": 0.85}},
+        {"id": "normal", "name": "一般", "hint": "預設，自然曲線", "en": "", "tag": "", "figure": {"hips": 1}},
+        {"id": "full", "name": "飽滿", "hint": "臀部圓翹", "en": "full, rounded hips", "tag": "full rounded hips", "figure": {"hips": 1.18}},
+        {"id": "curvy", "name": "豐滿翹臀", "hint": "腰臀差明顯", "en": "a curvy figure with a full, shapely bottom", "tag": "curvy hips with a full shapely bottom", "figure": {"hips": 1.35}}
+      ]
+    },
+    {
+      "key": "bust", "name": "胸部大小", "type": "select", "default": "c",
+      "options": [
+        {"id": "a", "name": "A 罩杯（小巧）", "hint": "平胸感", "en": "small A-cup breasts", "tag": "small A-cup breasts", "figure": {"bust": 0.78}},
+        {"id": "b", "name": "B 罩杯", "hint": "微微隆起", "en": "B-cup breasts", "tag": "B-cup breasts", "figure": {"bust": 0.9}},
+        {"id": "c", "name": "C 罩杯（一般）", "hint": "預設，自然身形", "en": "C-cup breasts", "tag": "C-cup breasts", "figure": {"bust": 1.05}},
+        {"id": "d", "name": "D 罩杯", "hint": "明顯曲線", "en": "full D-cup breasts", "tag": "full D-cup breasts", "figure": {"bust": 1.2}},
+        {"id": "e", "name": "E 罩杯", "hint": "豐滿", "en": "large E-cup breasts", "tag": "large E-cup breasts", "figure": {"bust": 1.35}},
+        {"id": "f", "name": "F 罩杯以上", "hint": "非常豐滿", "en": "very large F-cup breasts", "tag": "very large F-cup breasts", "figure": {"bust": 1.5}}
+      ]
+    },
+    {
+      "key": "muscle", "name": "肌肉線條度", "type": "select", "default": "lowest",
+      "options": [
+        {"id": "lowest", "name": "最低", "hint": "預設，柔軟平滑", "en": "a soft, smooth body with no visible muscle", "tag": "soft smooth body", "figure": {"muscle": 0}},
+        {"id": "natural", "name": "自然", "hint": "一般成人身形", "en": "", "tag": "", "figure": {"muscle": 0.4}},
+        {"id": "toned", "name": "勻稱", "hint": "輕微肌肉線條", "en": "a toned, lightly defined body", "tag": "toned lightly defined body", "figure": {"muscle": 0.75}},
+        {"id": "abs", "name": "明顯腹肌線條", "hint": "運動型身材", "en": "an athletic body with visible abs", "tag": "athletic body with visible abs", "figure": {"muscle": 1}}
+      ]
+    },
+    {
+      "key": "skin", "name": "膚色", "type": "select", "default": "fair",
+      "options": [
+        {"id": "fair", "name": "白皙透光", "color": "#f3e2d8", "hint": "預設，透亮白皙", "en": "fair and luminous skin", "tag": "fair luminous skin", "figure": {"skin": "#f3e2d8"}},
+        {"id": "naturalWhite", "name": "自然白", "color": "#ecd9c6", "hint": "一般白皙", "en": "light natural skin", "tag": "light natural skin", "figure": {"skin": "#ecd9c6"}},
+        {"id": "wheat", "name": "健康小麥", "color": "#d8b28e", "hint": "曬過的小麥色", "en": "a healthy light tan", "tag": "healthy light tan", "figure": {"skin": "#d8b28e"}},
+        {"id": "bronze", "name": "古銅", "color": "#b07a52", "hint": "深古銅", "en": "bronze tanned skin", "tag": "bronze tanned skin", "figure": {"skin": "#b07a52"}},
+        {"id": "honey", "name": "蜂蜜色", "color": "#d9ad76", "hint": "暖色健康膚", "en": "honey-toned skin", "tag": "honey-toned skin", "figure": {"skin": "#d9ad76"}}
+      ]
+    },
+    {
+      "key": "nipple", "name": "乳頭", "type": "select", "default": "pinkSmall", "custom": true, "private": true,
+      "options": [
+        {"id": "pinkSmall", "name": "粉嫩小巧", "hint": "預設，淺粉、小面積", "en": "small, soft pink nipples", "tag": "small, soft pink nipples"},
+        {"id": "palePink", "name": "淡粉", "hint": "淺淡粉色", "en": "pale pink nipples", "tag": "pale pink nipples"},
+        {"id": "rosePink", "name": "玫瑰粉", "hint": "較飽和的粉色", "en": "rosy pink nipples", "tag": "rosy pink nipples"},
+        {"id": "lightBrown", "name": "淡褐", "hint": "自然淺褐", "en": "light brown nipples", "tag": "light brown nipples"}
+      ]
+    },
+    {
+      "key": "pubic", "name": "陰毛樣式", "type": "select", "default": "triangle", "custom": true, "private": true,
+      "options": [
+        {"id": "triangle", "name": "自然三角", "hint": "預設，自然修剪成三角", "en": "a natural triangle-shaped patch of pubic hair", "tag": "a natural triangle-shaped patch of pubic hair"},
+        {"id": "shaved", "name": "無毛（全除）", "hint": "完全光滑", "en": "fully shaved, smooth pubic area", "tag": "a fully shaved, smooth pubic area"},
+        {"id": "trimmed", "name": "整齊修剪", "hint": "短而整齊", "en": "neatly trimmed short pubic hair", "tag": "neatly trimmed short pubic hair"},
+        {"id": "line", "name": "一字型", "hint": "細窄一條", "en": "a thin landing-strip line of pubic hair", "tag": "a thin landing-strip line of pubic hair"},
+        {"id": "strip", "name": "條狀", "hint": "窄長條", "en": "a narrow strip of pubic hair", "tag": "a narrow strip of pubic hair"},
+        {"id": "natural", "name": "自然濃密", "hint": "未修剪", "en": "natural untrimmed pubic hair", "tag": "natural untrimmed pubic hair"}
+      ]
+    },
+    {
+      "key": "genital", "name": "陰部外觀", "type": "select", "default": "none", "custom": true, "private": true,
+      "options": [
+        {"id": "none", "name": "無，不指定", "hint": "預設，不寫入提示詞", "en": "", "tag": ""},
+        {"id": "small", "name": "內收小巧", "hint": "小巧緊緻", "en": "small, neatly tucked labia", "tag": "small, neatly tucked labia"},
+        {"id": "natural", "name": "自然", "hint": "自然外觀", "en": "natural anatomy", "tag": "natural labia anatomy"},
+        {"id": "visible", "name": "明顯外露", "hint": "較明顯", "en": "clearly visible inner labia", "tag": "clearly visible inner labia"},
+        {"id": "full", "name": "飽滿", "hint": "豐厚飽滿", "en": "full, plump labia", "tag": "full, plump labia"}
+      ]
+    },
+    {
+      "key": "wetness", "name": "陰部濕潤感", "type": "select", "default": "none", "custom": true, "private": true,
+      "options": [
+        {"id": "none", "name": "無，不指定", "hint": "預設，不寫入提示詞", "en": "", "tag": ""},
+        {"id": "slight", "name": "微潤", "hint": "略帶光澤", "en": "slightly glistening", "tag": "slightly glistening"},
+        {"id": "obvious", "name": "明顯濕潤", "hint": "明顯光澤", "en": "visibly wet and glistening", "tag": "visibly wet and glistening"},
+        {"id": "shiny", "name": "濕亮光澤", "hint": "高光反光", "en": "highly glistening, shiny", "tag": "highly glistening, shiny"}
+      ]
+    }
+  ]
+}

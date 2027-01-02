@@ -556,6 +556,115 @@ class Posefolio(unittest.TestCase):
         self.assertEqual(r.status_code, 400)
         self.assertEqual(self.client.get("/api/library").json["poses"], old)
 
+    def test_character_defaults_and_validation(self):
+        data = self.client.get("/api/characters").json
+        self.assertEqual(data["characters"][0]["id"], app.PRESET_ID)
+        self.assertTrue(data["characters"][0]["builtin"])
+        self.assertEqual(data["defaults"]["hair"], "highPonytail")
+        self.assertEqual(data["defaults"]["age"], "22-26")
+        self.assertEqual(data["defaults"]["nipple"], "pinkSmall")
+        self.assertEqual(data["defaults"]["genital"], "none")
+        self.assertEqual([g["key"] for g in data["options"]["groups"]], ["ethnicity", "age", "hair", "hairColor", "makeup", "expression"])
+        for bad in ({"hair": "nope"}, {"age": "custom:30"}, {"bust": 3}, {"nipple": "custom:"}, "text"):
+            r = self.client.post("/api/characters", headers=HEADERS, json={"name": "壞", "settings": bad})
+            self.assertEqual(r.status_code, 400, bad)
+        r = self.client.post("/api/characters", headers=HEADERS, json={"name": " ", "settings": {}})
+        self.assertEqual(r.status_code, 400)
+        settings = dict(data["defaults"], nipple="custom:淡粉帶玫瑰色", makeup="custom:亮片眼妝")
+        self.assertEqual(app.clean_character(settings)["nipple"], "custom:淡粉帶玫瑰色")
+
+    def test_character_catalog_has_prompt_tags(self):
+        # static/heroine.js reads these fields to build image prompts; every
+        # option must carry them so a new choice never silently drops out.
+        options = self.client.get("/api/characters").json["options"]
+        required = {"ethnicity": {"adj"}, "age": {"age", "tag"}, "hair": {"style", "tag"},
+                    "hairColor": {"adj"}, "height": {"figure"}, "skin": {"figure"}}
+        for group in options["groups"] + options["body"]:
+            for option in group["options"]:
+                # Ethnicity and hair colour are used as adjectives; the rest need a phrase.
+                field = "adj" if group["key"] in ("ethnicity", "hairColor") else "tag"
+                self.assertIn(field, option, (group["key"], option["id"]))
+                self.assertIsInstance(option[field], str)
+                for field in required.get(group["key"], set()):
+                    self.assertIn(field, option, (group["key"], option["id"]))
+        smile = next(o for o in options["groups"][5]["options"] if o["id"] == "smile")
+        self.assertEqual(smile["tag"], "gentle smile, looking at the camera")
+
+    def test_character_save_update_delete(self):
+        defaults = self.client.get("/api/characters").json["defaults"]
+        r = self.client.post("/api/characters", headers=HEADERS, json={"name": "都會OL", "settings": dict(defaults, hair="bob")}).json
+        self.assertFalse(r["exists"])
+        same = self.client.post("/api/characters", headers=HEADERS, json={"name": "都會OL", "settings": defaults}).json
+        self.assertTrue(same["exists"])
+        self.assertNotIn("overwrote", same)
+        kept = [c for c in self.client.get("/api/characters").json["characters"] if c["name"] == "都會OL"][0]
+        self.assertEqual(kept["settings"]["hair"], "bob")
+        over = self.client.post("/api/characters", headers=HEADERS, json={"name": "都會OL", "settings": defaults, "overwrite": True}).json
+        self.assertTrue(over["overwrote"])
+        self.assertEqual(over["id"], r["id"])
+        self.assertEqual(self.client.put("/api/characters/" + r["id"], headers=HEADERS,
+                                         json={"name": "都會OL2", "settings": dict(defaults, bust="e")}).json["ok"], True)
+        listed = {c["name"]: c for c in self.client.get("/api/characters").json["characters"]}
+        self.assertEqual(listed["都會OL2"]["settings"]["bust"], "e")
+        # The built-in preset can be updated but never renamed or deleted.
+        self.client.put("/api/characters/" + app.PRESET_ID, headers=HEADERS, json={"name": "改名", "settings": dict(defaults, hair="bun")})
+        preset = self.client.get("/api/characters").json["characters"][0]
+        self.assertEqual(preset["name"], "預設：日系清新")
+        self.assertEqual(preset["settings"]["hair"], "bun")
+        self.client.put("/api/characters/" + app.PRESET_ID, headers=HEADERS, json={"name": "預設：日系清新", "settings": defaults})
+        self.assertEqual(self.client.delete("/api/characters/" + app.PRESET_ID, headers=HEADERS).status_code, 400)
+        self.assertEqual(self.client.delete("/api/characters/" + r["id"], headers=HEADERS).json["ok"], True)
+        self.assertNotIn("都會OL2", [c["name"] for c in self.client.get("/api/characters").json["characters"]])
+        self.assertEqual(self.client.delete("/api/characters/missing", headers=HEADERS).status_code, 404)
+
+    def test_character_json_export_import(self):
+        defaults = self.client.get("/api/characters").json["defaults"]
+        self.client.post("/api/characters", headers=HEADERS, json={"name": "交換用", "settings": dict(defaults, hairColor="silver")})
+        data = json.loads(self.client.get("/api/characters/export").data)
+        self.assertEqual((data["type"], data["version"]), ("characters", 1))
+        item = next(c for c in data["characters"] if c["name"] == "交換用")
+        cid = next(c["id"] for c in self.client.get("/api/characters").json["characters"] if c["name"] == "交換用")
+        self.client.delete("/api/characters/" + cid, headers=HEADERS)
+        raw = json.dumps(dict(data, characters=[item])).encode()
+        r = self.client.post("/api/characters/import", headers=HEADERS, data={"file": (io.BytesIO(raw), "c.json"), "overwrite": "0"}).json
+        self.assertEqual((r["added"], r["changed"], r["skipped"]), (1, 0, 0))
+        r = self.client.post("/api/characters/import", headers=HEADERS, data={"file": (io.BytesIO(raw), "c.json"), "overwrite": "0"}).json
+        self.assertEqual((r["added"], r["changed"], r["skipped"]), (0, 0, 1))
+        r = self.client.post("/api/characters/import", headers=HEADERS, data={"file": (io.BytesIO(raw), "c.json"), "overwrite": "1"}).json
+        self.assertEqual(r["changed"], 1)
+        restored = [c for c in self.client.get("/api/characters").json["characters"] if c["name"] == "交換用"][0]
+        self.assertEqual(restored["settings"]["hairColor"], "silver")
+        for bad in (b"{}", json.dumps(dict(data, version=2)).encode(),
+                    json.dumps(dict(data, characters=[{"name": "x", "settings": {"hair": "nope"}}])).encode()):
+            r = self.client.post("/api/characters/import", headers=HEADERS, data={"file": (io.BytesIO(bad), "c.json")})
+            self.assertEqual(r.status_code, 400, bad[:40])
+        self.client.delete("/api/characters/" + restored["id"], headers=HEADERS)
+
+    def test_backup_includes_characters(self):
+        defaults = self.client.get("/api/characters").json["defaults"]
+        self.client.post("/api/characters", headers=HEADERS, json={"name": "備份用", "settings": dict(defaults, hips="curvy")})
+        with self.client.get("/api/backup") as response:
+            raw = response.data
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            self.assertIn("characters.json", z.namelist())
+            legacy = io.BytesIO()
+            with zipfile.ZipFile(legacy, "w") as old:
+                for name in z.namelist():
+                    if name != "characters.json":
+                        old.writestr(name, z.read(name))
+        cid = next(c["id"] for c in self.client.get("/api/characters").json["characters"] if c["name"] == "備份用")
+        self.client.delete("/api/characters/" + cid, headers=HEADERS)
+        # Older backups without characters.json still restore.
+        legacy.seek(0)
+        r = self.client.post("/api/restore", headers=HEADERS, data={"backup": (legacy, "old.zip")})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json["characters"], {"added": 0, "changed": 0, "skipped": 0})
+        r = self.client.post("/api/restore", headers=HEADERS, data={"backup": (io.BytesIO(raw), "b.zip"), "overwrite": "1"})
+        self.assertEqual(r.json["characters"]["added"], 1)
+        back = [c for c in self.client.get("/api/characters").json["characters"] if c["name"] == "備份用"][0]
+        self.assertEqual(back["settings"]["hips"], "curvy")
+        self.client.delete("/api/characters/" + back["id"], headers=HEADERS)
+
     def test_local_kit_and_consent(self):
         data = {"photo": self.upload(), "outfit": self.upload("7.jpg"), "prompt": "test"}
         r = self.client.post("/api/bundle", data=data, headers=HEADERS)

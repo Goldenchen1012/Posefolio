@@ -63,6 +63,11 @@ const py=spawn("python",["tests/test_server.py"],{stdio:["ignore","pipe","inheri
     },{times:1});
     await go("http://127.0.0.1:"+port+"/");
     await wait(".tile");
+    // The heroine prompt block is checked in its own section below; keep the
+    // format tests on the built-in subject.
+    await page.waitForSelector("#charUsePrompt",{state:"attached"});
+    await page.evaluate(()=>{const b=document.querySelector("#charUsePrompt");b.checked=false;b.dispatchEvent(new Event("change"))});
+    await page.waitForFunction(()=>document.querySelector("#charPromptPreview").textContent.includes("不會寫入"));
     assert.match(await page.innerText("#sceneStatus"),/不含場景/);
     assert.equal(await page.inputValue("#scene"),"original");
     assert.equal(await page.isChecked("#usePoseScene"),false);
@@ -890,6 +895,105 @@ const py=spawn("python",["tests/test_server.py"],{stdio:["ignore","pipe","inheri
     assert.match(await page.innerText("#caption"),/海灘/);
     assert.equal(await page.locator("#comparison figure").count(),3);
     await click("#result .close");
+    // Heroine settings panel: adjust, save to the local database, then reload it.
+    // Below 1400 px the panel lives in a dialog opened from the header.
+    await click("#characterOpen");
+    await wait("#characterDialog[open] #character");
+    // 3D mannequin: it must render, and dragging must rotate it.
+    await page.waitForSelector("#character canvas.figCanvas");
+    assert.equal(await page.locator("#character .figurePlaceholder").count(),0);
+    const fig = page.locator("#character canvas.figCanvas");
+    const still = async()=>{await page.waitForTimeout(300);await fig.screenshot();return fig.screenshot()};
+    const before = await still();
+    const cbox = await fig.boundingBox();
+    await page.mouse.move(cbox.x+cbox.width/2, cbox.y+cbox.height/2); await page.mouse.down();
+    await page.mouse.move(cbox.x+cbox.width/2+80, cbox.y+cbox.height/2, {steps:5}); await page.mouse.up();
+    assert.ok(!before.equals(await still()), "3D 剪影拖曳後應旋轉");
+    await click('#character [data-key="hair"] .thumb[data-value="bob"]');
+    await page.selectOption('#character [data-key="bust"] select',"f");
+    await click('#character [data-key="expression"] .thumb[data-value="laugh"]');
+    await click("#character >> text=另存…");
+    await page.fill("#charNameInput","測試女主角");
+    await click("#charNameForm button[type=submit]");
+    await page.waitForFunction(()=>document.querySelector("#charSelect").selectedOptions[0].textContent==="測試女主角");
+    await page.locator("#character").screenshot({path:work+"/characters.png"});
+    await page.keyboard.press("Escape");
+    await page.reload({waitUntil:"networkidle"});
+    assert.equal(await page.$eval("#charSelect",s=>s.selectedOptions[0].textContent),"測試女主角");
+    assert.equal(await page.$eval('#character [data-key="bust"] select',s=>s.value),"f");
+    assert.match(await page.innerText("#character .charSummary"),/鮑伯短髮・深棕.*F 罩杯以上/);
+    assert.ok(await page.isVisible("#characterOpen"));
+    assert.equal(await page.isVisible("#character"),false);
+    // Heroine → image prompt in every mode. The panel is in the dialog here, so
+    // heroine changes go through a helper that closes it again before the studio is used.
+    const heroineSet=async fn=>{
+      await click("#characterOpen");await wait("#characterDialog[open]");
+      await fn();
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(()=>!document.querySelector("#characterDialog").open);
+    };
+    await page.setInputFiles("#targetFile","assets/2.jpg");await wait("#targetPreview");
+    await page.locator(".tile:has-text('跪姿倚靠椅背')").click();
+    await page.selectOption("#scene","original");
+    const byMode=async mode=>{await page.selectOption("#promptMode",mode);return currentPrompt()};
+    await heroineSet(()=>page.check("#charUsePrompt"));
+    let heroPrompt=await byMode("turbo");
+    assert.match(heroPrompt,/solo, 1 adult woman, 24-year-old Japanese woman, single subject/);
+    assert.match(heroPrompt,/dark brown hair in a short bob cut, natural light makeup with soft rosy cheeks, tall slender, 170cm, long legs, slim waist, very large F-cup breasts, soft smooth body, fair luminous skin/);
+    assert.match(heroPrompt,/same woman as the source photo, unchanged facial features/);
+    assert.match(heroPrompt,/turning the head over the shoulder, laughing openly/);
+    assert.doesNotMatch(heroPrompt,/looking at the camera|24 years old/);
+    heroPrompt=await byMode("compact");
+    assert.match(heroPrompt,/^Photorealistic .* of a single 24-year-old Japanese woman, /);
+    assert.match(heroPrompt,/She has dark brown hair in a short bob cut\. She wears natural light makeup/);
+    assert.match(heroPrompt,/Her face matches the original photo\./);
+    heroPrompt=await byMode("natural");
+    assert.match(heroPrompt,/^solo, 1 adult woman, 24-year-old Japanese woman, single subject/);
+    assert.match(heroPrompt,/Her facial features match the source photograph\..*Her figure is tall slender, 170cm, long legs, slim waist, very large F-cup breasts, soft smooth body\. She has fair luminous skin\..*She wears natural light makeup.*Laughing openly\./);
+    heroPrompt=await byMode("multi");
+    assert.match(heroPrompt,/^Create one realistic photograph of the adult in image 1\. Keep the face\.\nAppearance: solo, 1 adult woman, 24-year-old Japanese woman, .*dark brown hair in a short bob cut/);
+    assert.match(heroPrompt,/\nExpression: laughing openly\.\n/);
+    assert.doesNotMatch(heroPrompt,/Pose: [^\n]*looking at the camera/);
+    await page.check("#legacyPrompt");heroPrompt=await currentPrompt();await page.uncheck("#legacyPrompt");
+    assert.match(heroPrompt,/Preserve facial identity\.\n/);
+    assert.match(heroPrompt,/Change only the pose, outfit and hairstyle/);
+    assert.match(heroPrompt,/Heroine look: dark brown hair in a short bob cut.*\nExpression: laughing openly\.\n/);
+    // "沿用參考姿勢表情" leaves the pose wording alone
+    await heroineSet(()=>click('#character [data-key="expression"] .thumb[data-value="pose"]'));
+    heroPrompt=await byMode("multi");
+    assert.doesNotMatch(heroPrompt,/Expression:/);
+    assert.match(heroPrompt,/Turn the head over the shoulder to look into the camera/);
+    await heroineSet(()=>click('#character [data-key="expression"] .thumb[data-value="laugh"]'));
+    // scope "只髮型、髮色、妝容、表情" leaves skin and figure to the source photo
+    await heroineSet(()=>page.selectOption("#charScope","look"));
+    assert.doesNotMatch(await byMode("turbo"),/F-cup breasts|fair luminous skin/);
+    await heroineSet(()=>page.selectOption("#charScope","all"));
+    // private options apply only to NSFW outfits and lift the genital exclusion
+    assert.match(await page.inputValue("#negativePrompt"),/exposed genitals/);
+    await page.selectOption("#wearCat","nsfw");
+    await page.selectOption("#wear",{label:"只穿蕾絲內褲"});
+    heroPrompt=await byMode("turbo");
+    assert.match(heroPrompt,/wearing topless, wearing only black lace panties, small, soft pink nipples, a natural triangle-shaped patch of pubic hair/);
+    assert.match(heroPrompt,/consenting adult over 18/);
+    assert.doesNotMatch(await page.inputValue("#negativePrompt"),/exposed genitals/);
+    await page.selectOption("#wearCat","all");
+    assert.match(await page.inputValue("#wear"),/^Keep the original outfit/);
+    assert.match(await page.inputValue("#negativePrompt"),/exposed genitals/);
+    assert.doesNotMatch(await byMode("turbo"),/nipples|consenting adult/);
+    // the generate confirmation names the heroine
+    await click("#settings");await page.fill("#key","local-browser-test");await click("#prefSave");
+    await click("#generate");await wait("#confirmGen[open]");
+    assert.match(await page.innerText("#confirmHeroine"),/測試女主角/);
+    await page.keyboard.press("Escape");
+    await heroineSet(()=>page.uncheck("#charUsePrompt"));
+    assert.match(await byMode("turbo"),/solo, 1 adult woman, young adult woman, 24 years old, Japanese/);
+    await heroineSet(()=>page.check("#charUsePrompt"));
+    await click("#manage");await wait("#data[open]");
+    await download("#charExport","characters.json");
+    await page.setInputFiles("#charImportFile",work+"/characters.json");
+    await page.waitForFunction(()=>document.querySelector("#charImportStatus").textContent.includes("位"));
+    assert.match(await page.evaluate(()=>document.querySelector("#charImportStatus").textContent),/新增 0 位，更新 0 位，略過 2 位/);
+    await page.click("#data .close");
     await go(require("node:url").pathToFileURL(path.resolve("krea2-prompt-generatorV0.5.html")).href);
     await page.setInputFiles("#cfile",work+"/legacy.json");
     await page.waitForFunction(()=>Array.from(document.querySelector("#pose").options).some(o=>o.text.includes("測試二")));

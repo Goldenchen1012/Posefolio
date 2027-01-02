@@ -10,6 +10,7 @@ import sqlite3
 import tempfile
 import threading
 import time
+import uuid
 import webbrowser
 import zipfile
 from contextlib import closing
@@ -97,6 +98,126 @@ def clean(obj):
     return row
 
 
+# Heroine presets share the library database with poses but live in their own table.
+# assets/characters.json is the single source of options for the server and the page.
+CHARACTER_FILE = "characters.json"
+CUSTOM_PREFIX = "custom:"
+PRESET_ID = "preset_default"
+_catalog = None
+
+
+def catalog():
+    global _catalog
+    if _catalog is None:
+        data = json.loads((ROOT / "assets" / CHARACTER_FILE).read_text("utf-8"))
+        if data.get("version") != 1:
+            raise RuntimeError("女主角選項版本不支援。")
+        groups = [*data["groups"], *data["body"]]
+        keys = [g["key"] for g in groups]
+        if len(set(keys)) != len(keys):
+            raise RuntimeError("女主角選項有重複的欄位。")
+        for g in groups:
+            ids = [o["id"] for o in g["options"]]
+            if len(set(ids)) != len(ids) or g["default"] not in ids:
+                raise RuntimeError("女主角選項「" + g["name"] + "」格式有誤。")
+        _catalog = (data, groups)
+    return _catalog
+
+
+def character_defaults():
+    return {g["key"]: g["default"] for g in catalog()[1]}
+
+
+def character_option(key, value):
+    for g in catalog()[1]:
+        if g["key"] == key:
+            return g, next((o for o in g["options"] if o["id"] == value), None)
+    return None, None
+
+
+def clean_character(obj):
+    if not isinstance(obj, dict):
+        raise ValueError("女主角設定格式有誤。")
+    row = {}
+    for g in catalog()[1]:
+        value = obj.get(g["key"], g["default"])
+        if not isinstance(value, str) or len(value) > 200:
+            raise ValueError("女主角設定格式有誤。")
+        if value.startswith(CUSTOM_PREFIX):
+            text = value[len(CUSTOM_PREFIX):].strip()
+            if not g.get("custom") or not 0 < len(text) <= 80 or any(not c.isprintable() for c in text):
+                raise ValueError("「" + g["name"] + "」的自訂描述需為 1 到 80 字。")
+            value = CUSTOM_PREFIX + text
+        elif not any(o["id"] == value for o in g["options"]):
+            raise ValueError("「" + g["name"] + "」不是有效的選項。")
+        row[g["key"]] = value
+    return row
+
+
+def clean_name(name):
+    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80 or not name.strip().isprintable():
+        raise ValueError("請輸入 1 到 80 字的女主角名稱。")
+    return name.strip()
+
+
+def safe_character(obj):
+    """Stored settings may predate an option rename; fall back to defaults instead of failing the page."""
+    try:
+        return clean_character(obj)
+    except ValueError:
+        obj = obj if isinstance(obj, dict) else {}
+        row = character_defaults()
+        for key in row:
+            try:
+                row[key] = clean_character({key: obj.get(key)})[key]
+            except ValueError:
+                pass
+        return row
+
+
+def character_rows(con):
+    return [dict(id=r["id"], name=r["name"], builtin=bool(r["builtin"]), created=r["created"],
+                 updated=r["updated"], settings=safe_character(json.loads(r["settings"])))
+            for r in con.execute("SELECT id,name,settings,builtin,created,updated FROM characters"
+                                 " ORDER BY builtin DESC, seq")]
+
+
+def character_items(con):
+    return dict(type="characters", version=1,
+                characters=[dict(name=r["name"], builtin=r["builtin"], settings=json.loads(r["settings"]))
+                            for r in con.execute("SELECT name,builtin,settings FROM characters ORDER BY seq")])
+
+
+def character_export(data):
+    if not isinstance(data, dict) or data.get("type") != "characters" or data.get("version") != 1 \
+            or not isinstance(data.get("characters"), list) or len(data["characters"]) > 500:
+        raise ValueError("不支援的女主角庫檔案。")
+    items = []
+    for item in data["characters"]:
+        if not isinstance(item, dict):
+            raise ValueError("女主角庫內容有誤。")
+        items.append((clean_name(item.get("name")), clean_character(item.get("settings"))))
+    return items
+
+
+def upsert_characters(con, items, overwrite):
+    added = changed = skipped = 0
+    now = time.strftime("%Y-%m-%d %H:%M:%S")
+    for name, settings in items:
+        row = con.execute("SELECT id FROM characters WHERE name=?", (name,)).fetchone()
+        if row:
+            if overwrite:
+                con.execute("UPDATE characters SET settings=?,updated=? WHERE id=?", (pack(settings), now, row["id"]))
+                changed += 1
+            else:
+                skipped += 1
+            continue
+        con.execute("INSERT INTO characters(id,name,settings,builtin,created,updated) VALUES(?,?,?,0,?,?)",
+                    (uuid.uuid4().hex, name, pack(settings), now, now))
+        added += 1
+    return dict(added=added, changed=changed, skipped=skipped)
+
+
 def db():
     if "db" not in g:
         g.db = sqlite3.connect(app.config["DATABASE"], timeout=30)
@@ -130,6 +251,15 @@ def setup():
         con.execute("CREATE TABLE IF NOT EXISTS poses(seq INTEGER PRIMARY KEY AUTOINCREMENT,"
                     "id TEXT UNIQUE NOT NULL, fields TEXT, source TEXT, points TEXT, photo BLOB, thumb BLOB)")
         con.execute("CREATE TABLE IF NOT EXISTS info(k TEXT PRIMARY KEY)")
+        con.execute("CREATE TABLE IF NOT EXISTS characters(seq INTEGER PRIMARY KEY AUTOINCREMENT,"
+                    "id TEXT UNIQUE NOT NULL, name TEXT UNIQUE NOT NULL, settings TEXT NOT NULL,"
+                    "builtin INTEGER NOT NULL DEFAULT 0, created TEXT, updated TEXT)")
+        if not con.execute("SELECT 1 FROM info WHERE k='characters_seeded'").fetchone():
+            now = time.strftime("%Y-%m-%d %H:%M:%S")
+            con.execute("INSERT OR IGNORE INTO characters(id,name,settings,builtin,created,updated)"
+                        " VALUES(?,?,?,1,?,?)",
+                        (PRESET_ID, "預設：日系清新", pack(character_defaults()), now, now))
+            con.execute("INSERT OR REPLACE INTO info(k) VALUES('characters_seeded')")
         if con.execute("SELECT 1 FROM info WHERE k='seeded'").fetchone():
             return
         rows = json.loads((ROOT / "assets/poses.json").read_text("utf-8"))
@@ -306,6 +436,84 @@ def delete(ident):
     return jsonify(ok=True)
 
 
+@app.get("/api/characters")
+def characters():
+    return jsonify(characters=character_rows(db()), options=catalog()[0], defaults=character_defaults())
+
+
+@app.post("/api/characters")
+def save_character():
+    body = request.get_json()
+    if not isinstance(body, dict):
+        raise ValueError("女主角資料格式有誤。")
+    name, settings = clean_name(body.get("name")), clean_character(body.get("settings"))
+    with db() as con:
+        row = con.execute("SELECT id,builtin FROM characters WHERE name=?", (name,)).fetchone()
+        if row and body.get("overwrite") is not True:
+            return jsonify(exists=True, id=row["id"])
+        now = time.strftime("%Y-%m-%d %H:%M:%S")
+        if row:
+            con.execute("UPDATE characters SET settings=?,updated=? WHERE id=?", (pack(settings), now, row["id"]))
+            return jsonify(exists=True, overwrote=True, id=row["id"])
+        ident = uuid.uuid4().hex
+        con.execute("INSERT INTO characters(id,name,settings,builtin,created,updated) VALUES(?,?,?,0,?,?)",
+                    (ident, name, pack(settings), now, now))
+    return jsonify(exists=False, overwrote=False, id=ident)
+
+
+@app.put("/api/characters/<ident>")
+def update_character(ident):
+    body = request.get_json()
+    if not isinstance(body, dict):
+        raise ValueError("女主角資料格式有誤。")
+    settings = clean_character(body.get("settings"))
+    with db() as con:
+        row = con.execute("SELECT builtin FROM characters WHERE id=?", (ident,)).fetchone()
+        if not row:
+            abort(404)
+        name = con.execute("SELECT name FROM characters WHERE id=?", (ident,)).fetchone()["name"]
+        if not row["builtin"]:
+            name = clean_name(body.get("name"))
+            if con.execute("SELECT 1 FROM characters WHERE name=? AND id<>?", (name, ident)).fetchone():
+                raise ValueError("已有同名女主角，請換一個名稱。")
+        con.execute("UPDATE characters SET name=?,settings=?,updated=? WHERE id=?",
+                    (name, pack(settings), time.strftime("%Y-%m-%d %H:%M:%S"), ident))
+    return jsonify(ok=True, id=ident)
+
+
+@app.delete("/api/characters/<ident>")
+def delete_character(ident):
+    with db() as con:
+        row = con.execute("SELECT builtin FROM characters WHERE id=?", (ident,)).fetchone()
+        if not row:
+            abort(404)
+        if row["builtin"]:
+            raise ValueError("內建的預設女主角不可刪除，可修改後按「更新」儲存。")
+        con.execute("DELETE FROM characters WHERE id=?", (ident,))
+    return jsonify(ok=True)
+
+
+@app.get("/api/characters/export")
+def export_characters():
+    text = json.dumps(character_items(db()), ensure_ascii=False, indent=2)
+    return send_file(io.BytesIO(text.encode("utf-8")), mimetype="application/json", as_attachment=True,
+                     download_name="Posefolio-characters.json")
+
+
+@app.post("/api/characters/import")
+def import_characters():
+    f = request.files.get("file")
+    if not f:
+        raise ValueError("請選擇女主角庫 JSON 檔。")
+    raw = f.read(4 * MB + 1)
+    if len(raw) > 4 * MB:
+        raise ValueError("女主角庫檔案請小於 4 MB。")
+    items = character_export(json.loads(raw.decode("utf-8-sig")))
+    with db() as con:
+        counts = upsert_characters(con, items, request.form.get("overwrite") == "1")
+    return jsonify(counts)
+
+
 @app.get("/api/backup")
 def backup():
     buf = tempfile.SpooledTemporaryFile(max_size=20 * MB)
@@ -315,6 +523,7 @@ def backup():
             z.writestr(row["id"] + ".jpg", row["photo"])
             items.append(dict(clean(json.loads(row["fields"])), id=row["id"], source=row["source"]))
         z.writestr("library.json", pack(dict(version=1, poses=items)))
+        z.writestr(CHARACTER_FILE, pack(character_items(db())))
     buf.seek(0)
     return send_file(buf, mimetype="application/zip", as_attachment=True, download_name="Posefolio.zip")
 
@@ -335,6 +544,11 @@ def restore():
         data = json.loads(z.read("library.json"))
         if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("poses"), list):
             raise ValueError("不支援的資料庫版本。")
+        heroes = None
+        if CHARACTER_FILE in names:  # Older backups simply lack the heroine library.
+            if z.getinfo(CHARACTER_FILE).file_size > 4 * MB:
+                raise ValueError("備份內的女主角庫有誤。")
+            heroes = character_export(json.loads(z.read(CHARACTER_FILE)))
         seen = set()
         for item in data["poses"]:
             fields = clean(item)
@@ -356,7 +570,8 @@ def restore():
             im = picture(raw)
             _, added = add_record(con, raw, im, fields, "示意" if item.get("source") == "示意" else "匯入")
             count += added
-    return jsonify(added=count, changed=changed, skipped=len(seen)-count-changed)
+        heroes = upsert_characters(con, heroes, True) if heroes else dict(added=0, changed=0, skipped=0)
+    return jsonify(added=count, changed=changed, skipped=len(seen)-count-changed, characters=heroes)
 
 
 def api_key():

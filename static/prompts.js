@@ -1,5 +1,7 @@
 // The Krea formats describe a finished photograph. Only the multi-image
 // editor assigns roles to numbered uploads. All formats keep negatives separate.
+import {stripExpression} from "./heroine.js";
+
 const trimEnd = text => (text || "").trim().replace(/[.,，。]+$/, "");
 const join = parts => parts.filter(Boolean).join(", ");
 const sentence = text => {
@@ -100,6 +102,12 @@ function portraitDetails(look){
 export function portraitSubject(look){
   return join([subjectTags,portraitDetails(look)]);
 }
+// The heroine replaces the built-in identity line. The reference look, when
+// switched on, still contributes facial details after it.
+function heroineSubject(hero, look){
+  return join([join(["solo","1 adult woman",hero.identity]), look?portraitDetails(look):""]);
+}
+export const NSFW_NOTE="The subject is a consenting adult over 18; this is tasteful artistic nude photography with natural anatomy and soft studio lighting.";
 
 const singleComposition="single subject, single continuous photograph, one person in frame";
 export const singleNegatives=[
@@ -339,38 +347,52 @@ function compactScene({original,hasTarget,frame,setting,poseScene,camera}){
 }
 
 function compactPrompt(options,lens){
-  const {pose,look,hasTarget,clothes,cloth,extra,camera,frame,single}=options;
+  const {pose,look,hasTarget,clothes,cloth,extra,camera,frame,single,hero,nsfw}=options;
   const {style="photorealistic editorial portrait",texture,light,depth}=camera;
   const finish=style==="photorealistic editorial portrait"?"photorealistic":style.replace(/ portrait$/,"");
   const shot=[finish,frame?.shot,"photograph"].filter(Boolean).join(" ");
   const details=portraitDetails(look).replace(/^fair and luminous skin/,"fair luminous skin");
   const outfit=cloth?"the outfit in the clothing reference":clothes||(hasTarget&&"her original outfit");
-  const subject=shot+" of a "+(single?"single ":"")+"24-year-old Japanese woman with "+details;
+  const single_=single?"single ":"";
+  const subject=hero?shot+" of a "+single_+[hero.ageWord,hero.who,"woman"].filter(Boolean).join(" "):
+    shot+" of a "+single_+"24-year-old Japanese woman with "+details;
   const {place,angle,surface}=compactScene(options);
+  const heroine=[
+    hero&&(hero.body||look)&&sentence("She has "+join([look&&portraitDetails(look),hero.body])),
+    hero&&sentence("She has "+hero.hair),
+    hero&&hero.makeup&&sentence("She wears "+hero.makeup)
+  ].filter(Boolean).join(" ");
+  const poseText=compactPose(pose.prompt,surface)+(hero?.expression?" "+sentence(hero.expression):"")+
+    (hero&&nsfw&&hero.priv.length?" "+sentence(join(hero.priv)):"");
   const wide=frame===frames.reclining;
   const sceneFirst=!options.original&&!!place;
   const composition=frame&&!wide&&join(["centered composition",frame.detail,!sceneFirst&&"unobstructed foreground"]);
   return [
     sentence(join([subject,outfit&&"wearing "+outfit])),
+    heroine,
     sceneFirst&&sentence("The setting is "+place),
     sentence(sceneContext(options)),
     wide&&sentence(frame.detail),
-    hasTarget&&!look&&"Her face and hairstyle match the original photo.",
-    compactPose(pose.prompt,surface),
+    hasTarget&&!look&&(hero?"Her face matches the original photo.":"Her face and hairstyle match the original photo."),
+    poseText,
     sentence(join([composition,!sceneFirst&&place,light,texture,angle,lens,depth])),
+    nsfw&&NSFW_NOTE,
     extra
   ].filter(Boolean).join(" ");
 }
 
 function photoPrompt(options){
-  const {mode,pose,look,hasTarget,clothes,cloth,original,setting,extra,camera,frame,single}=options;
+  const {mode,pose,look,hasTarget,clothes,cloth,original,setting,extra,camera,frame,single,hero,nsfw}=options;
   const {style,texture,light,angle,depth}=camera;
   const close=frame?frame.portrait:["半身","特寫"].includes(pose.category);
   const wide=frame===frames.reclining;
   const lens=camera.lens==="auto"?(wide?"35mm f/2.8":close?"85mm f/1.8":"50mm f/2.8"):camera.lens;
   if(mode==="compact")return compactPrompt(options,lens);
-  const subject=portraitSubject(look);
-  const identity=hasTarget&&!look&&"unchanged facial features and hairstyle from the source photo";
+  const subject=hero?heroineSubject(hero,look):portraitSubject(look);
+  const identity=hero?hasTarget&&!look&&"same woman as the source photo, unchanged facial features":
+    hasTarget&&!look&&"unchanged facial features and hairstyle from the source photo";
+  const heroTags=hero?[hero.hair,hero.makeup,...hero.figure,hero.skin].filter(Boolean):[];
+  const priv=hero&&nsfw&&hero.priv.length?hero.priv:[];
   const outfit=cloth?"the outfit in the clothing reference":clothes||(hasTarget&&"the original outfit and accessories");
   const place=original?hasTarget&&(frame?"the original setting, background and lighting":
     "the original setting, background, lighting and framing"):trimEnd(setting);
@@ -380,8 +402,9 @@ function photoPrompt(options){
       wide&&frame.intro,sceneFirst&&place,(wide||sceneFirst)&&frame?.tags,sceneContext(options),
       "photorealistic","ultra detailed",texture,"8k","(photorealistic:1.30)","(raw photo:1.20)",
       camera.pores&&"(skin pores:1.15)",!light&&"(natural lighting:1.10)",subject,single,
-      identity,style==="photorealistic editorial portrait"?"":style,
-      outfit&&"wearing "+outfit,posePhrases(pose.prompt),!sceneFirst&&place,light,!sceneFirst&&!wide&&frame?.tags,angle,lens,depth,extra
+      identity,...heroTags,style==="photorealistic editorial portrait"?"":style,
+      outfit&&"wearing "+outfit,priv.length&&join(priv),posePhrases(pose.prompt),hero?.expression,
+      !sceneFirst&&place,light,!sceneFirst&&!wide&&frame?.tags,angle,lens,depth,nsfw&&NSFW_NOTE,extra
     ]);
   }
 
@@ -400,14 +423,22 @@ function photoPrompt(options){
     sentence(sceneContext(options)),
     wide&&frame.direction,
     sentence("This is a "+(wide?style.replace(/ portrait$/," photograph"):style)),
-    identity?"The face and hairstyle match the source photograph.":"",
+    hero?(hasTarget&&!look?"Her facial features match the source photograph.":""):
+      identity?"The face and hairstyle match the source photograph.":"",
+    hero&&hero.figure.length&&sentence("Her figure is "+join(hero.figure)),
+    hero&&hero.skin&&sentence("She has "+hero.skin),
+    hero&&sentence("She has "+hero.hair),
+    hero&&hero.makeup&&sentence("She wears "+hero.makeup),
     outfit&&sentence("They wear "+outfit),
+    priv.length&&sentence("She has "+join(priv)),
     poseDescription(pose.prompt),
+    hero?.expression&&sentence(hero.expression),
     !sceneFirst&&scene,
     !wide&&frame?.direction,
     light?sentence(light+" falls across the subject"):"",
     texture?sentence("The photograph retains "+texture):"",
     last?sentence("The photograph uses "+(optics.length?join(optics)+" and ":"")+last):"",
+    nsfw&&NSFW_NOTE,
     extra
   ].filter(Boolean).join(" ");
 }
@@ -423,12 +454,14 @@ export function referenceInstruction({poseScene,poseOutfit},legacy=false){
 }
 
 function multiPrompt(options){
-  const {pose,ref,look,clothes,cloth,original,setting,extra,frame,single}=options;
+  const {pose,ref,look,clothes,cloth,original,setting,extra,frame,single,hero,nsfw}=options;
+  const priv=hero&&nsfw&&hero.priv.length?hero.priv:[];
   return [
     "Create one realistic photograph of the adult in image 1. "+
-      (look?"Keep the face and body proportions.":
+      (hero?"Keep the face.":look?"Keep the face and body proportions.":
         "Preserve the face, hair and body proportions."),
-    "Appearance: "+portraitSubject(look)+".",
+    "Appearance: "+join([hero?heroineSubject(hero,look):portraitSubject(look),hero&&join([hero.hair,hero.makeup,...hero.figure,hero.skin])])+".",
+    hero?.expression&&"Expression: "+hero.expression+".",
     single&&"Composition: "+single+".",
     original?"Keep the background, light, shadows and viewpoint of image 1. "+
       (frame?"":"Preserve its framing. ")+"Use existing furniture for support.":
@@ -439,21 +472,25 @@ function multiPrompt(options){
     frame!==frames.reclining&&frame?.direction,
     cloth?"Use only the outfit from image "+(ref?3:2)+", matching its materials, colors and cut.":
       clothes?"Dress the subject in "+clothes+".":"Keep the outfit and accessories from image 1.",
+    priv.length&&"Show: "+join(priv)+".",
+    nsfw&&NSFW_NOTE,
     extra,
     "Retain the original aspect ratio, natural anatomy, realistic contact shadows and fabric folds."
   ].filter(Boolean).join("\n");
 }
 
 export function buildPrompt(options){
-  const {pose,useLook,outfit,cloth}=options;
+  const {pose,useLook,outfit,cloth,heroine}=options;
   const look=useLook?trimEnd(pose.subjectPrompt):"";
   const clothes=cloth?"":trimEnd(outfit).replace(/^wearing\s+/i,"");
   const frame=resolveFrame(pose,options.camera?.frame);
   const single=options.singleSubject===false?"":singleComposition;
   const action=poseMotion(pose);
   if(!action)return "";
-  const prompt=frame===frames.reclining?recliningMotion(action,options.extra):action;
-  const input={...options,pose:{...pose,prompt},look,clothes,frame,single};
+  const hero=heroine||null;
+  const motion=frame===frames.reclining?recliningMotion(action,options.extra):action;
+  const prompt=hero?.overridesPose?stripExpression(motion):motion;
+  const input={...options,pose:{...pose,prompt},look,clothes,frame,single,hero};
   if(options.mode==="multi")return multiPrompt(input);
   return photoPrompt(options.poseScene&&!options.original?applyReferenceScene(input):input);
 }

@@ -1,12 +1,12 @@
 import {$,api,el,img,toast,copy,saveBlob,fileInput,validatePhoto} from "./ui.js";
 import {sceneGroups} from "./scenes.js";
-import {buildPrompt,motionOnly,poseMotion,portraitSubject,referenceInstruction,referenceSetting,resolveFrame,singleNegatives} from "./prompts.js";
+import {NSFW_NOTE,buildPrompt,motionOnly,poseMotion,portraitSubject,referenceInstruction,referenceSetting,resolveFrame,singleNegatives} from "./prompts.js";
+import {GENITAL_TERM,stripExpression} from "./heroine.js";
 
 // 保留原照固定排第一，自訂文字與參考照固定排最後，任何分類下都看得到。
 const KEEP=["保留原照服裝","Keep the original outfit, including details and accessories."];
 const CUSTOM=["自訂服裝文字","custom"],CLOTH=["使用服裝參考照","cloth"];
 const BLUE_DRESS="an opaque powder-blue short-sleeved cotton midi dress with a fitted waist, square neckline and small buttons down the front";
-const NSFW_NOTE="The subject is a consenting adult over 18; this is tasteful artistic nude photography with natural anatomy and soft studio lighting.";
 const outfitCats=[
   {id:"nsfw",name:"NSFW 成人 18+",nsfw:true,items:[
     ["全裸","completely nude, artistic fine-art nude photography, natural body, no clothing"],
@@ -92,6 +92,10 @@ function figure(url,label){
 }
 export function studio(photo){
   const state={key:"",hasKey:false};
+  // The heroine panel sends its settings, name and prompt blocks with every change.
+  let heroine=null,heroineLabel="";
+  document.addEventListener("characterchange",e=>{heroine=e.detail;heroineLabel=e.detail?.label||"";compose()});
+  const heroineBlocks=()=>heroine?.blocks||null;
   const media={},wear=$("wear"),catSel=$("wearCat"),age=$("wear18");
   const usePoseOutfit=$("usePoseOutfit"),poseOutfitOption=new Option("參考姿勢的服裝","pose");
   poseOutfitOption.disabled=true;
@@ -190,6 +194,21 @@ export function studio(photo){
   // Only remove exclusions this switch added. A hand-edited negative prompt
   // should otherwise survive changes to camera, pose and prompt mode.
   let exclusionsOn=false,negativeDraft=null;
+  function setTerm(term,present){
+    const terms=negative.value.split(/[,，\n]/).map(t=>t.trim()).filter(Boolean);
+    const at=terms.findIndex(t=>t.toLowerCase()===term);
+    if(present&&at<0)terms.push(term);
+    else if(!present&&at>=0)terms.splice(at,1);
+    else return;
+    negative.value=terms.join(", ");
+  }
+  // Private heroine options only apply to NSFW outfits; they replace the default
+  // "exposed genitals" exclusion, which comes back when the outfit changes.
+  let genitalOff=false;
+  function syncGenital(remove){
+    if(remove){setTerm(GENITAL_TERM,false);genitalOff=true}
+    else if(genitalOff){setTerm(GENITAL_TERM,true);genitalOff=false}
+  }
   function syncNegatives(enabled){
     if(enabled===exclusionsOn)return;
     exclusionsOn=enabled;
@@ -257,7 +276,9 @@ export function studio(photo){
   }
   function compose(){
     const mode=activeMode(),photoMode=["turbo","compact","natural"].includes(mode);
+    const nsfw=nsfwValues.has(wear.value);
     syncComposition(mode);
+    syncGenital(!legacy.checked&&nsfw&&!!heroineBlocks()?.priv.length);
     modeSelect.disabled=legacy.checked;
     $("modeHint").textContent=hints[mode]+(photoMode&&!media.target&&
       (preserve.checked||wear.value===KEEP[1])?" 未上傳原照時，會略過需沿用原照的內容。":"");
@@ -277,18 +298,21 @@ export function studio(photo){
       ?"未上傳人物原照，複製的提示詞不含場景。可勾選「沿用參考姿勢的場景」或在上方選擇地點。"
       :enhanced?"這筆場景只有地點標籤，已補入建議布景。可在「自訂場景」改寫。":"";
     sceneNote.hidden=!sceneNote.textContent;
-    base=legacy.checked?originalPrompt(setting,outfit,references):buildPrompt({
+    const hero=heroineBlocks();
+    base=legacy.checked?originalPrompt(setting,outfit,references,hero,nsfw):buildPrompt({
       mode,pose,useLook,hasTarget:!!media.target,ref:$("useRef").checked,cloth:wear.value===CLOTH[1],
       outfit,original:preserve.checked,setting,...references,
-      camera,singleSubject:singleSubject.checked,extra:$("extra").value.trim()
+      camera,singleSubject:singleSubject.checked,extra:$("extra").value.trim(),heroine:hero,nsfw
     });
     const draft=drafts.get(mode);
     prompt.value=draft?.base===base?draft.text:base;
   }
-  function originalPrompt(setting,outfit,references){
+  function originalPrompt(setting,outfit,references,hero,nsfw){
     const use=$("useRef").checked;
-    const lines=["Edit image 1 into one natural photograph of the same adult subject. Preserve facial identity, age, hairstyle, skin tone and body proportions."];
-    if(scene.value==="original")lines.push("Keep the exact setting of image 1, including background objects, lighting, shadows, viewpoint, framing and aspect ratio. Change only the pose and requested outfit. Adapt any necessary support to existing furniture when possible.");
+    const change=hero?"the pose, outfit and hairstyle":"the pose and requested outfit";
+    const lines=[hero?"Edit image 1 into one natural photograph of the same adult subject. Preserve facial identity.":
+      "Edit image 1 into one natural photograph of the same adult subject. Preserve facial identity, age, hairstyle, skin tone and body proportions."];
+    if(scene.value==="original")lines.push("Keep the exact setting of image 1, including background objects, lighting, shadows, viewpoint, framing and aspect ratio. Change only "+change+". Adapt any necessary support to existing furniture when possible.");
     else if(setting){
       lines.push("Replace the setting of image 1 with the following scene: "+setting);
       lines.push("Keep the original aspect ratio. Match the subject's lighting, perspective and contact shadows to the new scene. Use suitable surfaces or furniture there to support the requested pose.");
@@ -296,12 +320,15 @@ export function studio(photo){
     if(use)lines.push(referenceInstruction(references,true));
     const action=poseMotion(pose);
     if(!action)return "";
-    lines.push("Target pose: "+action);
+    lines.push("Target pose: "+(hero?.overridesPose?stripExpression(action):action));
     if($("useLook").checked&&pose.subjectPrompt)lines.push("Match the reference person's appearance: "+portraitSubject(pose.subjectPrompt)+".");
+    if(hero?.line)lines.push("Heroine look: "+hero.line+".");
+    if(hero?.expression)lines.push("Expression: "+hero.expression+".");
+    if(hero&&nsfw&&hero.priv.length)lines.push("Show: "+hero.priv.join(", ")+".");
     if(outfit===null)lines.push(KEEP[1]);
     else if(wear.value===CLOTH[1])lines.push("Use only the outfit from image "+(use?3:2)+", matching its materials, colors and cut. Ignore that image's model and background.");
     else lines.push("Dress the person in "+outfit.replace(/^wearing\s+/i,"").replace(/[.。]+$/,"")+".");
-    if(nsfwValues.has(wear.value))lines.push(NSFW_NOTE);
+    if(nsfw)lines.push(NSFW_NOTE);
     if($("extra").value.trim())lines.push($("extra").value.trim());
     lines.push("Keep natural anatomy, plausible balance, realistic contact points and fabric folds. No duplicate people, extra limbs, text, borders or collage.");
     return lines.join("\n");
@@ -407,6 +434,7 @@ export function studio(photo){
     if(wear.value==="cloth")items.push(figure(media.cloth.url,"服裝"));
     $("confirmScene").textContent="場景選擇　"+scene.selectedOptions[0].textContent;
     $("confirmMode").textContent="提示詞　"+modeName();
+    $("confirmHeroine").textContent="女主角　"+(heroineBlocks()?heroineLabel||"未儲存的調整":"不套用");
     $("uploads").replaceChildren(...items);$("confirmGen").showModal();
   };
   function showResult(){

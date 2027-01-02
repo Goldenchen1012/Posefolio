@@ -1,5 +1,6 @@
 import {$,btn,copy,el,icon,img,toast,api,saveBlob,fileInput,validatePhoto} from "./ui.js";
 import {studio} from "./studio.js";
+import {characterPanel} from "./characters.js";
 import {promptSync} from "./prompt-sync.js";
 import {motionOnly,poseMotion} from "./prompts.js";
 
@@ -16,6 +17,7 @@ const isDual=()=>model==="@dual";
 const modeName=()=>isDual()?"本機雙模型 · Qwen3-VL + RTMPose":model?"本機 Ollama · "+model:"本機 RTMPose · 依關節位置推估動作";
 const photo=(p,kind="photo")=>"/api/poses/"+p.id+"/"+kind;
 const create=studio(photo);
+const character=characterPanel();
 create.example=()=>{
   const p=poses.find(p=>p.source==="示意"&&p.name==="微笑持噴霧瓶");
   if(p)select(p);
@@ -502,6 +504,18 @@ $("save").onclick=async()=>{
 };
 
 $("manage").onclick=()=>$("data").showModal();
+$("charImport").onclick=()=>$("charImportFile").click();
+fileInput("charImportFile",async ([f])=>{
+  if(f.size>4*1024*1024)return toast("女主角庫 JSON 請小於 4 MB。");
+  const form=new FormData();form.append("file",f);form.append("overwrite",$("charOverwrite").checked?"1":"0");
+  $("charImport").disabled=true;$("charImportStatus").textContent="匯入中…";
+  try{
+    const r=await api("characters/import",form);
+    $("charImportStatus").textContent="新增 "+r.added+" 位，更新 "+r.changed+" 位，略過 "+r.skipped+" 位。";
+    await character.reload();
+  }catch(e){$("charImportStatus").textContent=e.message}
+  finally{$("charImport").disabled=false}
+});
 $("backfill").onclick=async()=>{
   const status=$("backfillStatus"),button=$("backfill");
   if(!isDual())return toast("批次補齊需要先在設定套用「雙模型」辨識方式。");
@@ -531,8 +545,9 @@ fileInput("restoreFile",async ([f])=>{
   $("restore").disabled=true;$("restoreStatus").textContent="正在檢查備份…";
   try{
     const r=await api("restore",form);
-    $("restoreStatus").textContent="新增 "+r.added+" 筆，更新 "+r.changed+" 筆，略過 "+r.skipped+" 筆。";
-    await load();clearFilters();
+    const c=r.characters||{added:0,changed:0};
+    $("restoreStatus").textContent="新增 "+r.added+" 筆，更新 "+r.changed+" 筆，略過 "+r.skipped+" 筆；女主角庫新增 "+c.added+" 位，更新 "+c.changed+" 位。";
+    await load();await character.reload();clearFilters();
   }catch(e){$("restoreStatus").textContent=e.message}
   finally{$("restore").disabled=false}
 });

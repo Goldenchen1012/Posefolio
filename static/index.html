@@ -18,6 +18,7 @@
       <button id="example"><i data-i="compare"></i>生成範例</button>
     </nav>
     <div class="right tools">
+      <button id="characterOpen" title="女主角設定"><i data-i="tune"></i><span>女主角</span></button>
       <button id="manage" title="資料管理"><i data-i="database"></i><span>資料管理</span></button>
       <button id="settings" title="設定"><i data-i="settings"></i><span>設定</span></button>
     </div>
@@ -108,7 +109,7 @@
         <label class="check"><input type="checkbox" checked id="useRef">附上姿勢照片作為動作參考</label>
         <label class="check"><input type="checkbox" checked id="preserve"><span id="preserveLabel">保留原場景與光線</span></label>
         <label class="check"><input type="checkbox" id="useLook">沿用參考照的人物外貌</label>
-        <small id="subjectHint">創作預設為單人、24 歲日本女性、白皙透光。</small>
+        <small id="subjectHint">未套用女主角時，預設為單人、24 歲日本女性、白皙透光。</small>
         <details id="photoSettings">
           <summary>寫真風格與鏡頭<i data-i="down" class="right"></i></summary>
           <div class="photoGrid">
@@ -177,8 +178,11 @@
       <small class="privacy"><i data-i="lock"></i>確認生成後才會將照片傳送至 Krea</small>
     </div>
   </aside>
+  <aside id="character" class="character" aria-label="女主角設定"></aside>
 </main>
 <button id="mobile" class="primary"><i data-i="sparkle"></i>原景生圖</button>
+
+<dialog id="characterDialog" class="sideDialog" aria-label="女主角設定"></dialog>
 
 <dialog id="editor">
   <div class="dialogHead"><h2 id="editTitle">姿勢詳情</h2><button class="icon right close" aria-label="關閉"><i data-i="close"></i></button></div>
@@ -289,6 +293,13 @@
     <label class="check"><input type="checkbox" id="overwrite">匯入時以備份更新相同照片的文字與收藏</label>
     <small id="restoreStatus"></small>
     <hr>
+    <h3>女主角庫</h3>
+    <p>女主角設定與姿勢存在同一個本機資料庫。ZIP 備份會一併包含；也可以單獨匯出 JSON，方便存檔或與朋友交換（不含照片）。</p>
+    <div class="pair"><a class="button" id="charExport" href="/api/characters/export" download="Posefolio-characters.json"><i data-i="download"></i>匯出女主角庫</a><button id="charImport"><i data-i="upload"></i>匯入女主角庫</button></div>
+    <input type="file" id="charImportFile" accept=".json,application/json" hidden>
+    <label class="check"><input type="checkbox" id="charOverwrite">匯入時以檔案內容覆寫同名稱的女主角</label>
+    <small id="charImportStatus"></small>
+    <hr>
     <h3>補齊外貌、服裝與場景</h3>
     <p>以本機雙模型重新辨識尚未標注外貌、服裝與場景的照片，只補空白欄位，不改動名稱、描述與動作提示詞。每張約需數秒至十餘秒。</p>
     <button id="backfill"><i data-i="tune"></i>批次補齊</button>
@@ -306,6 +317,7 @@
     <div class="compare" id="uploads"></div>
     <p id="confirmScene"></p>
     <p id="confirmMode"></p>
+    <p id="confirmHeroine"></p>
     <p>上列照片與提示詞將送往 Krea。照片會上傳至你的 Krea 私人檔案，生成會使用 API 額度。請只使用有權編輯的成年人照片。</p>
     <small>FLUX 3.1 Image · 1 MP · 沿用原照比例。人物與背景的還原程度依模型而異。</small>
   </div>
