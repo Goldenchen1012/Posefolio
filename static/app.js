@@ -1,5 +1,6 @@
 import {$,btn,copy,el,icon,img,toast,api,saveBlob,fileInput,validatePhoto} from "./ui.js";
 import {studio} from "./studio.js";
+import {poseCharacterEditor} from "./pose-character.js";
 import {characterPanel} from "./characters.js";
 import {promptSync} from "./prompt-sync.js";
 import {motionOnly,poseMotion} from "./prompts.js";
@@ -17,7 +18,35 @@ const isDual=()=>model==="@dual";
 const modeName=()=>isDual()?"本機雙模型 · Qwen3-VL + RTMPose":model?"本機 Ollama · "+model:"本機 RTMPose · 依關節位置推估動作";
 const photo=(p,kind="photo")=>"/api/poses/"+p.id+"/"+kind;
 const create=studio(photo);
-const character=characterPanel();
+const tabs=[...$("libraryTabs").querySelectorAll('[role="tab"]')];
+function showLibrary(tab,focus=false){
+  for(const button of tabs){
+    const active=button===tab;
+    button.setAttribute("aria-selected",active);
+    button.tabIndex=active?0:-1;
+    $(button.getAttribute("aria-controls")).hidden=!active;
+  }
+  if(focus){
+    tab.focus({preventScroll:true});
+    const heading=$("heading");
+    if(heading.getBoundingClientRect().top<0)heading.scrollIntoView({block:"start"});
+  }
+}
+for(const [i,tab] of tabs.entries()){
+  tab.onclick=()=>showLibrary(tab);
+  tab.onkeydown=e=>{
+    const index={ArrowLeft:(i+tabs.length-1)%tabs.length,ArrowRight:(i+1)%tabs.length,Home:0,End:tabs.length-1}[e.key];
+    if(index===undefined)return;
+    e.preventDefault();
+    showLibrary(tabs[index],true);
+  };
+}
+function openCharacter(){
+  if(favorites)clearFilters();
+  showLibrary($("characterTab"),true);
+}
+$("characterOpen").onclick=openCharacter;
+const character=characterPanel(openCharacter);
 create.example=()=>{
   const p=poses.find(p=>p.source==="示意"&&p.name==="微笑持噴霧瓶");
   if(p)select(p);
@@ -72,7 +101,7 @@ function results(){
     if((favorites&&!p.favorite)||(kind&&p.category!==kind))return false;
     if(styleFilter&&!p.tags.some(t=>searchable(t)===styleFilter))return false;
     const text=searchable([p.name,p.description,...p.tags,p.category,p.prompt,p.source,
-      p.subject,p.outfit,p.sceneNote,
+      p.subject,p.outfit,p.sceneNote,p.character?.name,
       ["斜倚","倚牆"].includes(p.category)?"倚靠":"",
       p.category==="彎腰"?"俯身 彎腰俯身":""].join(" "));
     return query.every(q=>text.includes(q));
@@ -130,9 +159,13 @@ function filterCategory(category,style=""){
   render();
 }
 function render(){
-  $("heading").textContent=favorites?"我的收藏":"姿勢圖庫";
+  $("heading").textContent=favorites?"我的收藏":"知識圖庫";
+  $("libraryTabs").hidden=favorites;
+  $("favoriteCount").hidden=!favorites;
+  $("poseLibrary").setAttribute("aria-labelledby",favorites?"heading":"poseTab");
   $("all").classList.toggle("current",!favorites);$("favs").classList.toggle("current",favorites);
   const list=results();$("count").textContent=list.length;
+  $("favoriteCount").textContent=list.length;
   $("chips").replaceChildren(...["",...categories].map(cat=>{
     const b=el("button",kind===cat?"active":"",cat||"全部");
     if(cat.length>2)b.classList.add("longCategory");
@@ -153,6 +186,7 @@ function render(){
   $("legacy").textContent="匯出 "+list.length+" 筆姿勢選項";$("legacy").disabled=!list.length;
 }
 function clearFilters(fav=false){
+  showLibrary($("poseTab"));
   favorites=fav;$("query").value="";$("sort").value="recent";filterCategory("");
 }
 async function load(prefer=chosen?.id){
@@ -182,12 +216,14 @@ const editor=$("editor"),editForm=$("editForm");
 let queue=[],current=0,existing=null,activeDraft=null,run=0,busy=false,saving=false;
 const draftCategories=new Set();
 const sync=promptSync(editForm,updateSave);
+const poseRole=poseCharacterEditor(character);
+const batchDefaults={character:null};
 function updateSave(){
   if(saving)return;
   const ready=queue.filter(q=>q.fields).length;
   const translating=sync.pending();
   $("save").disabled=busy||translating||(!existing&&!ready);
-  $("save").textContent=translating?"同步英文中…":existing?"儲存修改":"加入圖庫（"+ready+"）";
+  $("save").textContent=translating?"同步英文中…":existing?"儲存修改":"新增姿勢（"+ready+"）";
 }
 function readFields(){
   const fields=Object.fromEntries(new FormData(editForm));
@@ -318,6 +354,7 @@ function showVisualChoices(item){
 }
 function fill(item){
   activeDraft=item;
+  poseRole.bind(item);
   for(const field of ["name","tags","category","description","prompt",
     "subject","subjectPrompt","outfit","outfitPrompt","sceneNote","scenePrompt"]){
     editForm.elements[field].value=field==="tags"?(item.fields?.tags||[]).join("、"):item.fields?.[field]||"";
@@ -337,10 +374,10 @@ async function edit(p){
   const token=++run;
   existing=p;previousDraft=null;
   $("reanalyze").hidden=false;$("reanalyze").disabled=true;$("reanalyze").textContent="重新辨識";
-  $("editTitle").textContent="姿勢詳情";$("batch").hidden=true;
+  $("editTitle").textContent="編輯姿勢";$("batch").hidden=true;
   $("fields").hidden=$("save").hidden=$("remove").hidden=false;$("skip").hidden=true;
   $("save").disabled=false;$("save").textContent="儲存修改";$("bones").checked=false;
-  fill({fields:{...p},src:photo(p),label:p.source==="示意"?"AI 生成示意圖":"我的照片",note:"動作提示詞會用於原景生圖與 V0.5 匯出。"});
+  fill({fields:{...p},character:p.character,src:photo(p),label:p.source==="示意"?"AI 生成示意圖":"我的照片",note:"動作提示詞會用於原景生圖與 V0.5 匯出。"});
   editor.showModal();
   const pts=await api("poses/"+p.id+"/points");
   if(token===run){originalPoints=pts;drawBones(pts);$("reanalyze").disabled=false}
@@ -348,7 +385,7 @@ async function edit(p){
 $("reanalyze").onclick=async()=>{
   if(!existing||saving||busy)return;
   if(sync.pending()||sync.failure())return toast("請先完成英文同步，或取消勾選自動同步。");
-  const item={src:photo(existing),label:$("source").textContent};
+  const item={character:activeDraft.character,src:photo(existing),label:$("source").textContent};
   const button=$("reanalyze");
   if(previousDraft){
     sync.reset();
@@ -358,7 +395,7 @@ $("reanalyze").onclick=async()=>{
   const token=run;
   const form=new FormData();form.append("model",model);
   busy=true;button.disabled=$("save").disabled=$("remove").disabled=true;
-  editForm.inert=true;button.textContent=isDual()?"雙模型辨識中，初次載入約需一分鐘…":"正在辨識…";
+  $("poseRoleBar").inert=editForm.inert=true;button.textContent=isDual()?"雙模型辨識中，初次載入約需一分鐘…":"正在辨識…";
   try{
     const result=await api("poses/"+existing.id+"/analyze",form);
     if(token!==run)return;
@@ -375,7 +412,7 @@ $("reanalyze").onclick=async()=>{
     fill({...item,fields:result.draft,points:result.points,evidence:result.evidence,note:"目前為預覽，儲存後才會取代原有圖文說明。"+result.draft.note});
   }finally{
     if(token===run){
-      busy=false;editForm.inert=false;button.disabled=$("save").disabled=$("remove").disabled=false;
+      busy=false;$("poseRoleBar").inert=editForm.inert=false;button.disabled=$("save").disabled=$("remove").disabled=false;
       button.textContent=previousDraft?"還原辨識前內容":"重新辨識";
     }
   }
@@ -393,7 +430,8 @@ function batchView(refresh=true){
     b.append(img(q.src,q.label),el("b",mark==="✓"?"":"warn",mark));
     b.onclick=()=>{current=i;batchView()};return b;
   }));
-  if(refresh&&item)fill(item);
+  if(!item)poseRole.bind(batchDefaults,true);
+  else if(refresh)fill(item);
 }
 $("add").onclick=()=>{
   $("reanalyze").hidden=true;
@@ -430,7 +468,7 @@ fileInput("batchFile",async files=>{
   let bad=0;
   for(const f of files){
     try{validatePhoto(f)}catch{bad++;continue}
-    queue.push({file:f,label:f.name,src:URL.createObjectURL(f),note:"等待辨識…"});
+    queue.push({character:batchDefaults.character,file:f,label:f.name,src:URL.createObjectURL(f),note:"等待辨識…"});
   }
   if(bad)toast("已略過 "+bad+" 張無效或超過 25 MB 的照片");
   if(busy){batchView(false);return}
@@ -455,7 +493,13 @@ $("skip").onclick=()=>{
   URL.revokeObjectURL(queue.splice(current,1)[0].src);current=Math.max(0,Math.min(current,queue.length-1));batchView();
 };
 editor.oncancel=e=>{if(saving||(queue.length&&!confirm("放棄尚未儲存的照片與編輯？")))e.preventDefault()};
-editor.onclose=()=>{activeDraft=null;draftCategories.clear();refreshCategories();sync.reset();run++;busy=false;existing=null;editForm.inert=false;$("remove").disabled=false;for(const q of queue)URL.revokeObjectURL(q.src);queue=[];$("editPhoto").removeAttribute("src")};
+editor.onclose=()=>{
+  activeDraft=null;draftCategories.clear();refreshCategories();sync.reset();run++;busy=false;existing=null;
+  batchDefaults.character=null;poseRole.bind(batchDefaults,true);
+  $("poseRoleBar").inert=editForm.inert=false;$("remove").disabled=false;
+  for(const q of queue)URL.revokeObjectURL(q.src);
+  queue=[];$("editPhoto").removeAttribute("src");
+};
 $("remove").onclick=async()=>{
   if(!confirm("確定從圖庫刪除「"+existing.name+"」及其參考圖？"))return;
   await api("poses/"+existing.id,null,"DELETE");editor.close();await load();toast("已刪除姿勢");
@@ -482,17 +526,17 @@ $("save").onclick=async()=>{
     }
   }
   if(existing&&!editForm.reportValidity())return;
-  saving=true;$("save").disabled=true;$("skip").disabled=true;editForm.inert=true;
+  saving=true;$("poseRoleBar").inert=true;$("save").disabled=true;$("skip").disabled=true;editForm.inert=true;
   try{
     if(existing){
-      await api("poses/"+existing.id,{...existing,...readFields(),refreshPoints:!!previousDraft},"PUT");editor.close();await load();toast("已更新姿勢");return;
+      await api("poses/"+existing.id,{...existing,...readFields(),character:activeDraft.character??null,refreshPoints:!!previousDraft},"PUT");editor.close();await load();toast("已更新姿勢");return;
     }
     const first=queue.findIndex(q=>q.fields&&["name","description","prompt"].some(k=>!q.fields[k]?.trim()));
     if(first!==-1){current=first;batchView();editForm.reportValidity();toast("請先補齊第 "+(first+1)+" 張的名稱與描述，或移除此張。");return}
     let n=0,last;
     for(const [i,q] of queue.entries()){
       if(!q.fields)continue;
-      const form=new FormData();form.append("photo",q.file);form.append("fields",JSON.stringify(q.fields));
+      const form=new FormData();form.append("photo",q.file);form.append("fields",JSON.stringify({...q.fields,character:q.character}));
       try{
         const r=await api("poses",form);if(r.added){n++;last=r.id}
         q.fields=null;q.note="已儲存或已存在";$("save").textContent="已加入 "+n+" 張";
@@ -500,13 +544,18 @@ $("save").onclick=async()=>{
     }
     const skipped=queue.length-n;editor.close();await load(last);clearFilters();
     toast("已加入 "+n+" 個姿勢"+(skipped?"，略過 "+skipped+" 張":""));
-  }finally{saving=false;editForm.inert=false;$("skip").disabled=false;updateSave()}
+  }finally{saving=false;$("poseRoleBar").inert=false;editForm.inert=false;$("skip").disabled=false;updateSave()}
 };
 
 $("manage").onclick=()=>$("data").showModal();
+$("roleManage").onclick=()=>{
+  $("manage").click();
+  $("charExport").focus({preventScroll:true});
+  $("roleDataTitle").scrollIntoView({block:"center"});
+};
 $("charImport").onclick=()=>$("charImportFile").click();
 fileInput("charImportFile",async ([f])=>{
-  if(f.size>4*1024*1024)return toast("女主角庫 JSON 請小於 4 MB。");
+  if(f.size>4*1024*1024)return toast("角色資料庫 JSON 請小於 4 MB。");
   const form=new FormData();form.append("file",f);form.append("overwrite",$("charOverwrite").checked?"1":"0");
   $("charImport").disabled=true;$("charImportStatus").textContent="匯入中…";
   try{
@@ -546,7 +595,7 @@ fileInput("restoreFile",async ([f])=>{
   try{
     const r=await api("restore",form);
     const c=r.characters||{added:0,changed:0};
-    $("restoreStatus").textContent="新增 "+r.added+" 筆，更新 "+r.changed+" 筆，略過 "+r.skipped+" 筆；女主角庫新增 "+c.added+" 位，更新 "+c.changed+" 位。";
+    $("restoreStatus").textContent="新增 "+r.added+" 筆，更新 "+r.changed+" 筆，略過 "+r.skipped+" 筆。角色資料庫新增 "+c.added+" 位，更新 "+c.changed+" 位。";
     await load();await character.reload();clearFilters();
   }catch(e){$("restoreStatus").textContent=e.message}
   finally{$("restore").disabled=false}

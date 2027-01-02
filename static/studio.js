@@ -1,7 +1,7 @@
 import {$,api,el,img,toast,copy,saveBlob,fileInput,validatePhoto} from "./ui.js";
 import {sceneGroups} from "./scenes.js";
-import {NSFW_NOTE,buildPrompt,motionOnly,poseMotion,portraitSubject,referenceInstruction,referenceSetting,resolveFrame,singleNegatives} from "./prompts.js";
-import {GENITAL_TERM,stripExpression} from "./heroine.js";
+import {NSFW_NOTE,buildPrompt,motionOnly,poseMotion,subjectMotion,portraitSubject,referenceInstruction,referenceSetting,resolveFrame,singleNegatives} from "./prompts.js";
+import {GENITAL_TERM,stripExpression,heroineBlocks as roleBlocks} from "./heroine.js";
 
 // 保留原照固定排第一，自訂文字與參考照固定排最後，任何分類下都看得到。
 const KEEP=["保留原照服裝","Keep the original outfit, including details and accessories."];
@@ -93,9 +93,20 @@ function figure(url,label){
 export function studio(photo){
   const state={key:"",hasKey:false};
   // The heroine panel sends its settings, name and prompt blocks with every change.
-  let heroine=null,heroineLabel="";
-  document.addEventListener("characterchange",e=>{heroine=e.detail;heroineLabel=e.detail?.label||"";compose()});
-  const heroineBlocks=()=>heroine?.blocks||null;
+  let heroine=null;
+  const usePoseRole=$("usePoseRole");
+  const poseRole=()=>usePoseRole.checked ? pose?.character : null;
+  const heroineLabel=()=>poseRole()?.name || heroine?.label || "未儲存的調整";
+  function heroineBlocks(){
+    const role=poseRole();
+    return role && heroine?.options ? roleBlocks(role.settings,heroine.options,role.scope) : heroine?.blocks || null;
+  }
+  document.addEventListener("characterchange",e=>{
+    if(heroine) usePoseRole.checked=false;
+    heroine=e.detail;
+    compose();
+  });
+  usePoseRole.onchange=compose;
   const media={},wear=$("wear"),catSel=$("wearCat"),age=$("wear18");
   const usePoseOutfit=$("usePoseOutfit"),poseOutfitOption=new Option("參考姿勢的服裝","pose");
   poseOutfitOption.disabled=true;
@@ -278,13 +289,17 @@ export function studio(photo){
     const mode=activeMode(),photoMode=["turbo","compact","natural"].includes(mode);
     const nsfw=nsfwValues.has(wear.value);
     syncComposition(mode);
-    syncGenital(!legacy.checked&&nsfw&&!!heroineBlocks()?.priv.length);
+    const hero=heroineBlocks();
+    $("currentRole").textContent=hero ? heroineLabel()+(poseRole()?" · 取自姿勢":"") : "未套用";
+    $("currentRole").title=$("currentRole").textContent;
+    $("useLook").disabled=!!poseRole();
+    syncGenital(!legacy.checked&&nsfw&&!!hero?.priv.length);
     modeSelect.disabled=legacy.checked;
     $("modeHint").textContent=hints[mode]+(photoMode&&!media.target&&
       (preserve.checked||wear.value===KEEP[1])?" 未上傳原照時，會略過需沿用原照的內容。":"");
     $("photoSettings").hidden=!photoMode;
     $("clothBlock").hidden=wear.value!=="cloth";$("custom").hidden=wear.value!=="custom";
-    const useLook=$("useLook").checked;
+    const useLook=!poseRole()&&$("useLook").checked;
     $("subjectHint").hidden=legacy.checked&&!(useLook&&pose?.subjectPrompt);
     const camera=cameraOptions();
     if(!pose){prompt.value="";return}
@@ -298,7 +313,6 @@ export function studio(photo){
       ?"未上傳人物原照，複製的提示詞不含場景。可勾選「沿用參考姿勢的場景」或在上方選擇地點。"
       :enhanced?"這筆場景只有地點標籤，已補入建議布景。可在「自訂場景」改寫。":"";
     sceneNote.hidden=!sceneNote.textContent;
-    const hero=heroineBlocks();
     base=legacy.checked?originalPrompt(setting,outfit,references,hero,nsfw):buildPrompt({
       mode,pose,useLook,hasTarget:!!media.target,ref:$("useRef").checked,cloth:wear.value===CLOTH[1],
       outfit,original:preserve.checked,setting,...references,
@@ -320,8 +334,10 @@ export function studio(photo){
     if(use)lines.push(referenceInstruction(references,true));
     const action=poseMotion(pose);
     if(!action)return "";
-    lines.push("Target pose: "+(hero?.overridesPose?stripExpression(action):action));
-    if($("useLook").checked&&pose.subjectPrompt)lines.push("Match the reference person's appearance: "+portraitSubject(pose.subjectPrompt)+".");
+    const motion=hero?subjectMotion(action):action;
+    const target=hero?.overridesPose?stripExpression(motion):motion;
+    if(target)lines.push("Target pose: "+target);
+    if(!poseRole()&&$("useLook").checked&&pose.subjectPrompt)lines.push("Match the reference person's appearance: "+portraitSubject(pose.subjectPrompt)+".");
     if(hero?.line)lines.push("Heroine look: "+hero.line+".");
     if(hero?.expression)lines.push("Expression: "+hero.expression+".");
     if(hero&&nsfw&&hero.priv.length)lines.push("Show: "+hero.priv.join(", ")+".");
@@ -336,6 +352,11 @@ export function studio(photo){
   state.select=p=>{
     if(pose?.id!==p?.id)drafts.clear();
     pose=p;
+    if(!p?.character)usePoseRole.checked=false;
+    $("poseRoleChoice").hidden=!p?.character;
+    $("poseRolePreview").textContent=p?.character
+      ? p.character.name+" · "+(p.character.scope==="look"?"只套用造型與表情":"全部外貌")+"。勾選後優先使用這份設定。"
+      : "";
     const notice=$("motionNotice");
     notice.hidden=!p||motionOnly(p.prompt)===p.prompt.trim();
     if(!notice.hidden){
@@ -355,6 +376,7 @@ export function studio(photo){
     file("target",null);file("cloth",null);
     catSel.value="all";fill("all",KEEP[1]);store.del(LS_CAT);store.del(LS_WEAR);
     $("custom").value=$("extra").value=customScene.value="";$("useRef").checked=true;$("useLook").checked=false;
+    usePoseRole.checked=false;
     drafts.clear();modeSelect.value="turbo";legacy.checked=false;
     for(const control of $("photoSettings").querySelectorAll("select")){
       control.selectedIndex=0;
@@ -434,7 +456,7 @@ export function studio(photo){
     if(wear.value==="cloth")items.push(figure(media.cloth.url,"服裝"));
     $("confirmScene").textContent="場景選擇　"+scene.selectedOptions[0].textContent;
     $("confirmMode").textContent="提示詞　"+modeName();
-    $("confirmHeroine").textContent="女主角　"+(heroineBlocks()?heroineLabel||"未儲存的調整":"不套用");
+    $("confirmHeroine").textContent="女主角　"+(heroineBlocks()?heroineLabel():"不套用");
     $("uploads").replaceChildren(...items);$("confirmGen").showModal();
   };
   function showResult(){

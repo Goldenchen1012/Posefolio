@@ -95,6 +95,14 @@ def clean(obj):
         if s.strip():
             row[key] = s.strip()
     row["favorite"] = obj.get("favorite") is True
+    # Store a copy, so a pose also works after its source preset is edited or deleted.
+    character = obj.get("character")
+    if character is not None:
+        if not isinstance(character, dict) or character.get("scope", "all") not in ("all", "look"):
+            raise ValueError("姿勢的女主角設定格式有誤。")
+        row["character"] = dict(name=clean_name(character.get("name")),
+                                settings=clean_character(character.get("settings")),
+                                scope=character.get("scope", "all"))
     return row
 
 

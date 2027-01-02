@@ -556,6 +556,38 @@ class Posefolio(unittest.TestCase):
         self.assertEqual(r.status_code, 400)
         self.assertEqual(self.client.get("/api/library").json["poses"], old)
 
+    def test_pose_character_snapshot_round_trip(self):
+        def first():
+            return self.client.get("/api/library").json["poses"][0]
+        original = first()
+        url = "/api/poses/" + original["id"]
+        def update(data):
+            return self.client.put(url, json=data, headers=HEADERS).status_code
+        role = dict(name="姿勢專用", settings=dict(app.character_defaults(), hair="bob"), scope="look")
+        preset_list = self.client.get("/api/characters").json["characters"]
+        try:
+            for invalid in ("bad", {}, dict(role, scope="bad"), dict(role, name=" "),
+                            dict(role, settings={"hair":"invalid"})):
+                self.assertEqual(update(dict(original, character=invalid)), 400)
+            self.assertEqual(first(), original)
+            self.assertEqual(update(dict(original, character=role)), 200)
+            self.assertEqual(first()["character"], role)
+            with self.client.get("/api/backup") as response:
+                archive = io.BytesIO(response.data)
+            self.assertEqual(update(dict(first(), character=None)), 200)
+            self.assertEqual(first(), original)
+            self.assertEqual(self.client.get("/api/characters").json["characters"], preset_list)
+            result = self.client.post("/api/restore", headers=HEADERS,
+                                      data={"backup":(archive, "b.zip"), "overwrite":"1"})
+            self.assertEqual(result.status_code, 200)
+            self.assertEqual(first()["character"], role)
+            # Restoring presets changes their update timestamps, not the saved settings.
+            restored = self.client.get("/api/characters").json["characters"]
+            self.assertEqual([dict(c, updated=None) for c in restored],
+                             [dict(c, updated=None) for c in preset_list])
+        finally:
+            self.assertEqual(update(original), 200)
+
     def test_character_defaults_and_validation(self):
         data = self.client.get("/api/characters").json
         self.assertEqual(data["characters"][0]["id"], app.PRESET_ID)

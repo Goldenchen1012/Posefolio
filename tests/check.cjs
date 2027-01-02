@@ -63,6 +63,12 @@ const py=spawn("python",["tests/test_server.py"],{stdio:["ignore","pipe","inheri
     },{times:1});
     await go("http://127.0.0.1:"+port+"/");
     await wait(".tile");
+    assert.equal(await page.innerText("#all"),"知識圖庫");
+    assert.equal(await page.innerText("#heading"),"知識圖庫");
+    assert.equal(await page.locator("#libraryTabs [role=tab]").count(),3);
+    assert.ok(await page.isVisible("#poseLibrary"));
+    assert.ok(!await page.isVisible("#character"));
+    assert.ok(!await page.isVisible("#roleLibrary"));
     // The heroine prompt block is checked in its own section below; keep the
     // format tests on the built-in subject.
     await page.waitForSelector("#charUsePrompt",{state:"attached"});
@@ -216,6 +222,43 @@ const py=spawn("python",["tests/test_server.py"],{stdio:["ignore","pipe","inheri
     assert.match(await page.innerText("#sceneStatus"),/建議布景/);
     assert.doesNotMatch(await page.innerText("#frameHint"),/16:9/);
     await page.selectOption("#photoFrame","auto");
+    // A translated caption and a selected expression describe a single pose.
+    const station=await page.evaluate(async()=>{
+      const {buildPrompt,subjectMotion}=await import("/static/prompts.js");
+      const {heroineBlocks,stripExpression}=await import("/static/heroine.js");
+      const {options}=await (await fetch("/api/characters")).json();
+      const camera={style:"photorealistic editorial portrait",texture:"realistic skin texture",lens:"auto",frame:"auto"};
+      const pose={category:"倚牆",prompt:"Woman leaning against a wall with her back to the side, holding a black small bag, looking at the camera, with a faint smile on her face."};
+      const settings={age:"18-21",hair:"twinTails",hairColor:"ashBlonde",makeup:"smoky"};
+      const make=(mode,expression)=>buildPrompt({mode,pose,camera,setting:"tiled wall, train car, platform edge safety line, natural light, side view",poseScene:true,
+        heroine:heroineBlocks({...settings,expression},options),outfit:"a blue dress"});
+      return {
+        modes:["turbo","compact","natural","multi"].map(mode=>make(mode,"overShoulder")),
+        original:make("turbo","pose"),raw:pose.prompt,
+        middle:stripExpression(subjectMotion("A woman sits by a window, looking straight ahead with a calm expression, left hand resting on her knee.")),
+        first:stripExpression("Look straight into the lens with a playful smile, lifting a ribbon with one hand."),
+        clause:stripExpression(subjectMotion("Lying on her side, the woman leans on a pillow and smiles, holding a book.")),
+        end:stripExpression("Tilt the head slightly and look directly at the camera with a soft, subtle smile.")
+      };
+    });
+    for(const text of station.modes){
+      assert.equal(text.match(/\bwoman\b/gi)?.length,1,text);
+      assert.equal(text.match(/\bsmile\b/gi)?.length,1,text);
+      assert.match(text,/ash blonde hair tied in pigtails/);
+      assert.match(text,/leaning sideways against a wall, holding a black small bag/i);
+      assert.match(text,/looking back over her shoulder at the camera with a slight smile/i);
+      assert.match(text,/train car, platform edge safety line/);
+      assert.doesNotMatch(text,/twin tails|looking at the camera|faint smile|back to the side|[,;]\s*[,;.]/i);
+    }
+    assert.match(station.modes[0],/solo, 1 adult woman, 20 years old, Japanese, fresh youthful look/);
+    assert.match(station.modes[0],/three-quarter length shot/);
+    assert.match(station.modes[1],/She is looking back over her shoulder/);
+    assert.match(station.original,/looking at the camera, with a faint smile on her face/);
+    assert.match(station.raw,/^Woman leaning/);
+    assert.equal(station.middle,"sitting by a window, left hand resting on her knee.");
+    assert.equal(station.first,"lifting a ribbon with one hand.");
+    assert.equal(station.clause,"Lying on her side, leaning on a pillow, holding a book.");
+    assert.equal(station.end,"Tilt the head slightly.");
     // Exercise each category and ensure a specific reference scene survives exactly once.
     const {results,plain:genericStudio}=await page.evaluate(async()=>{
       const {buildPrompt}=await import("/static/prompts.js");
@@ -616,8 +659,19 @@ const py=spawn("python",["tests/test_server.py"],{stdio:["ignore","pipe","inheri
     assert.equal(await page.locator(".card").count(),1);
     await click("#all");
     await click("#add");
+    assert.equal(await page.innerText("#editTitle"),"新增姿勢");
+    await click("#pickPoseRole");await wait("#poseRoleLibrary");
+    await page.fill("#poseRoleQuery","日系");await click("#poseRoleCards .primary");
+    assert.match(await page.innerText("#poseRoleStatus"),/日系清新/);
     await page.setInputFiles("#batchFile",["static/example.png","assets/6.jpg"]);
     await wait("#save:not(:disabled)");await shot("batch");
+    assert.match(await page.innerText("#poseRoleStatus"),/日系清新/);
+    await click("#editPoseRole");await wait("#poseRoleEditor");
+    await page.fill("#poseRoleName","短髮角色");
+    await click('#poseRoleFields [data-key="hair"] [data-value="bob"]');
+    await click("#applyPoseRole");
+    assert.match(await page.innerText("#poseRoleStatus"),/短髮角色/);
+    assert.equal(await page.innerText("#currentRole"),"未套用");
     await wait("#evidence");
     await click("#evidence summary");
     assert.match(await page.innerText("#evidence"),/手拿噴霧瓶/);
@@ -662,6 +716,12 @@ const py=spawn("python",["tests/test_server.py"],{stdio:["ignore","pipe","inheri
     await picks.nth(1).check();
     await page.setViewportSize({width:390,height:844});
     assert.ok(await page.locator("#editor").evaluate(e=>e.scrollWidth<=e.clientWidth));
+    await click("#editPoseRole");
+    assert.equal(await page.inputValue("#poseRoleName"),"短髮角色");
+    assert.ok(await page.locator("#poseRoleDialog").evaluate(e=>e.scrollWidth<=e.clientWidth));
+    await page.fill("#poseRoleName","取消草稿");await shot("pose-role-narrow");
+    await page.keyboard.press("Escape");
+    assert.match(await page.innerText("#poseRoleStatus"),/短髮角色/);
     await click("#newCategory");await page.fill("#categoryName","全部");
     await click("#categoryForm .primary");assert.ok(await page.isVisible("#categoryDialog"));
     await page.fill("#categoryName","  窗邊回眸  ");await click("#categoryForm .primary");
@@ -714,6 +774,13 @@ const py=spawn("python",["tests/test_server.py"],{stdio:["ignore","pipe","inheri
     assert.equal(await page.locator("#chips .active").innerText(),"窗邊回眸");
     assert.equal(await page.locator(".card").count(),1);
     await click(".tile:has-text('測試姿勢')");
+    assert.match(await page.innerText("#poseRolePreview"),/短髮角色/);
+    assert.ok(!await page.isChecked("#usePoseRole"));
+    await page.check("#usePoseRole");
+    assert.match(await currentPrompt(),/in a short bob cut/);
+    assert.ok(await page.isDisabled("#useLook"));
+    await page.uncheck("#usePoseRole");
+    assert.equal(await page.innerText("#currentRole"),"未套用");
     await page.check("#usePoseScene");
     assert.match(await currentPrompt(),/indoor window light/);
     assert.doesNotMatch(await currentPrompt(),/long black hair/);
@@ -722,6 +789,11 @@ const py=spawn("python",["tests/test_server.py"],{stdio:["ignore","pipe","inheri
     assert.ok((await currentPrompt()).includes(person+", long black hair"));
     await page.uncheck("#useLook");await click("#advanced > summary");
     await click("#detail");
+    assert.equal(await page.innerText("#editTitle"),"編輯姿勢");
+    await click("#editPoseRole");
+    assert.equal(await page.inputValue("#poseRoleName"),"短髮角色");
+    assert.equal(await page.locator('#poseRoleFields [data-key="hair"] .current').getAttribute("data-value"),"bob");
+    await page.fill("#poseRoleName","更新後的角色");await click("#applyPoseRole");
     assert.equal(await field("category").inputValue(),"窗邊回眸");
     assert.equal(await page.locator("#poseNames option[value='測試姿勢']").count(),1);
     assert.equal(await field("prompt").inputValue(),"seated on a chair, custom");
@@ -744,6 +816,10 @@ const py=spawn("python",["tests/test_server.py"],{stdio:["ignore","pipe","inheri
     assert.equal(await page.isChecked("#usePoseScene"),false);
     assert.doesNotMatch(await currentPrompt(),/indoor window light/);
     await click(".tile:has-text('半身＋直視鏡頭')");
+    assert.match(await page.innerText("#poseRolePreview"),/更新後的角色/);
+    await click("#detail");await click("#clearPoseRole");await click("#save");
+    await page.waitForSelector("#editor",{state:"hidden"});
+    await page.waitForSelector("#poseRoleChoice",{state:"hidden"});
     await click("#advanced > summary");await page.check("#useLook");
     assert.ok((await currentPrompt()).includes(person+", long hair"));
     checkSubject(await currentPrompt());
@@ -895,10 +971,22 @@ const py=spawn("python",["tests/test_server.py"],{stdio:["ignore","pipe","inheri
     assert.match(await page.innerText("#caption"),/海灘/);
     assert.equal(await page.locator("#comparison figure").count(),3);
     await click("#result .close");
-    // Heroine settings panel: adjust, save to the local database, then reload it.
-    // Below 1400 px the panel lives in a dialog opened from the header.
-    await click("#characterOpen");
-    await wait("#characterDialog[open] #character");
+    // All three views share one library. Changing views must not clear the studio or pose filters.
+    await page.fill("#query","跪姿");
+    const chosen = await page.innerText("#chosen");
+    await click("#rolesTab");await wait("#roleCards .roleCard");
+    assert.equal(await page.innerText("#roleCount"),"1");
+    assert.equal(await page.isVisible("#poseLibrary"),false);
+    await page.fill("#roleQuery","不符合");
+    await wait("#clearRoleQuery");await click("#clearRoleQuery");
+    await click("#roleManage");await wait("#data[open]");await click("#data .close");
+    await click("#newRole");await wait("#character");
+    assert.equal(await page.inputValue("#charSelect"),"");
+    assert.equal(await page.isVisible("#roleLibrary"),false);
+    await click("#poseTab");
+    assert.equal(await page.inputValue("#query"),"跪姿");
+    assert.equal(await page.innerText("#chosen"),chosen);
+    await click("#characterOpen");await wait("#character");
     // 3D mannequin: it must render, and dragging must rotate it.
     await page.waitForSelector("#character canvas.figCanvas");
     assert.equal(await page.locator("#character .figurePlaceholder").count(),0);
@@ -912,25 +1000,31 @@ const py=spawn("python",["tests/test_server.py"],{stdio:["ignore","pipe","inheri
     await click('#character [data-key="hair"] .thumb[data-value="bob"]');
     await page.selectOption('#character [data-key="bust"] select',"f");
     await click('#character [data-key="expression"] .thumb[data-value="laugh"]');
-    await click("#character >> text=另存…");
+    await click("#character >> text=儲存角色");
     await page.fill("#charNameInput","測試女主角");
     await click("#charNameForm button[type=submit]");
     await page.waitForFunction(()=>document.querySelector("#charSelect").selectedOptions[0].textContent==="測試女主角");
     await page.locator("#character").screenshot({path:work+"/characters.png"});
-    await page.keyboard.press("Escape");
+    await click("#rolesTab");
+    assert.equal(await page.innerText("#roleCount"),"2");
+    await page.fill("#roleQuery","測試 鮑伯");
+    assert.equal(await page.locator(".roleCard").count(),1);
+    await click(".applyRole");
+    assert.match(await page.innerText("#currentRole"),/測試女主角/);
+    await click(".roleCard .pair button:first-child");
+    assert.equal(await page.isChecked("#charUsePrompt"),true);
+    await page.uncheck("#charUsePrompt");
     await page.reload({waitUntil:"networkidle"});
     assert.equal(await page.$eval("#charSelect",s=>s.selectedOptions[0].textContent),"測試女主角");
     assert.equal(await page.$eval('#character [data-key="bust"] select',s=>s.value),"f");
     assert.match(await page.innerText("#character .charSummary"),/鮑伯短髮・深棕.*F 罩杯以上/);
     assert.ok(await page.isVisible("#characterOpen"));
     assert.equal(await page.isVisible("#character"),false);
-    // Heroine → image prompt in every mode. The panel is in the dialog here, so
-    // heroine changes go through a helper that closes it again before the studio is used.
+    // Heroine → image prompt in every mode, switching back to the pose view each time.
     const heroineSet=async fn=>{
-      await click("#characterOpen");await wait("#characterDialog[open]");
+      await click("#characterTab");await wait("#character");
       await fn();
-      await page.keyboard.press("Escape");
-      await page.waitForFunction(()=>!document.querySelector("#characterDialog").open);
+      await click("#poseTab");await wait("#poseLibrary");
     };
     await page.setInputFiles("#targetFile","assets/2.jpg");await wait("#targetPreview");
     await page.locator(".tile:has-text('跪姿倚靠椅背')").click();
@@ -938,20 +1032,22 @@ const py=spawn("python",["tests/test_server.py"],{stdio:["ignore","pipe","inheri
     const byMode=async mode=>{await page.selectOption("#promptMode",mode);return currentPrompt()};
     await heroineSet(()=>page.check("#charUsePrompt"));
     let heroPrompt=await byMode("turbo");
-    assert.match(heroPrompt,/solo, 1 adult woman, 24-year-old Japanese woman, single subject/);
+    assert.match(heroPrompt,/solo, 1 adult woman, 24 years old, Japanese, single subject/);
     assert.match(heroPrompt,/dark brown hair in a short bob cut, natural light makeup with soft rosy cheeks, tall slender, 170cm, long legs, slim waist, very large F-cup breasts, soft smooth body, fair luminous skin/);
-    assert.match(heroPrompt,/same woman as the source photo, unchanged facial features/);
+    assert.match(heroPrompt,/unchanged facial features from the source photo/);
+    assert.equal(heroPrompt.match(/\bwoman\b/gi).length,1);
     assert.match(heroPrompt,/turning the head over the shoulder, laughing openly/);
-    assert.doesNotMatch(heroPrompt,/looking at the camera|24 years old/);
+    assert.doesNotMatch(heroPrompt,/looking at the camera|24-year-old/);
+    assert.equal(heroPrompt.match(/\b24 years old\b/g).length,1);
     heroPrompt=await byMode("compact");
     assert.match(heroPrompt,/^Photorealistic .* of a single 24-year-old Japanese woman, /);
     assert.match(heroPrompt,/She has dark brown hair in a short bob cut\. She wears natural light makeup/);
     assert.match(heroPrompt,/Her face matches the original photo\./);
     heroPrompt=await byMode("natural");
-    assert.match(heroPrompt,/^solo, 1 adult woman, 24-year-old Japanese woman, single subject/);
-    assert.match(heroPrompt,/Her facial features match the source photograph\..*Her figure is tall slender, 170cm, long legs, slim waist, very large F-cup breasts, soft smooth body\. She has fair luminous skin\..*She wears natural light makeup.*Laughing openly\./);
+    assert.match(heroPrompt,/^solo, 1 adult woman, 24 years old, Japanese, single subject/);
+    assert.match(heroPrompt,/Her facial features match the source photograph\..*Her figure is tall slender, 170cm, long legs, slim waist, very large F-cup breasts, soft smooth body\. She has fair luminous skin\..*She wears natural light makeup.*She is laughing openly\./);
     heroPrompt=await byMode("multi");
-    assert.match(heroPrompt,/^Create one realistic photograph of the adult in image 1\. Keep the face\.\nAppearance: solo, 1 adult woman, 24-year-old Japanese woman, .*dark brown hair in a short bob cut/);
+    assert.match(heroPrompt,/^Create one realistic photograph of the adult in image 1\. Keep the face\.\nAppearance: solo, 1 adult woman, 24 years old, Japanese, .*dark brown hair in a short bob cut/);
     assert.match(heroPrompt,/\nExpression: laughing openly\.\n/);
     assert.doesNotMatch(heroPrompt,/Pose: [^\n]*looking at the camera/);
     await page.check("#legacyPrompt");heroPrompt=await currentPrompt();await page.uncheck("#legacyPrompt");
@@ -994,6 +1090,65 @@ const py=spawn("python",["tests/test_server.py"],{stdio:["ignore","pipe","inheri
     await page.waitForFunction(()=>document.querySelector("#charImportStatus").textContent.includes("位"));
     assert.match(await page.evaluate(()=>document.querySelector("#charImportStatus").textContent),/新增 0 位，更新 0 位，略過 2 位/);
     await page.click("#data .close");
+    await page.setViewportSize({width:390,height:844});
+    await click("#characterTab");await wait("#character");
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+    await click('#character [data-key="hair"] .thumb[data-value="bun"]');
+    const actionBox=await page.locator("#character .charActions").boundingBox();
+    assert.ok(actionBox.y>=0 && actionBox.y+actionBox.height<=844);
+    await shot("role-edit-mobile");
+    await click("#rolesTab");await wait("#roleCards");
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+    await shot("role-library");
+    page.once("dialog",d=>d.dismiss());
+    await click(".applyRole");
+    await click("#characterTab");
+    assert.match(await page.innerText(".charSummary"),/丸子頭/);
+    await click("#character .charActions button:has-text('更新')");
+    await page.waitForFunction(()=>document.querySelector(".charStatus").textContent==="");
+    await click("#rolesTab");await page.fill("#roleQuery","丸子頭");
+    await wait(".roleCard.selected");
+    assert.equal(await page.locator(".roleCard").count(),1);
+    await click(".roleCard .pair button:first-child");
+    page.once("dialog",d=>d.accept());
+    await click("#character .charActions .danger");
+    await page.waitForFunction(()=>document.querySelector("#roleCount").textContent==="1");
+    await click("#rolesTab");await wait(".roleCard.selected");
+    await click("#favs");
+    assert.equal(await page.isVisible("#libraryTabs"),false);
+    assert.ok(await page.isVisible("#poseLibrary"));
+    await click("#all");await wait("#libraryTabs");
+    await page.locator("#poseTab").press("ArrowRight");
+    await wait("#character");
+    await page.locator("#characterTab").press("End");
+    await wait("#roleLibrary");
+    await page.setViewportSize({width:1440,height:940});
+    await shot("role-desktop");
+    await click("#characterTab");await wait("#character canvas");
+    await shot("role-edit-desktop");
+    // Both photos are valid drafts. An explicit library copy survives cancelling the batch.
+    await click("#poseTab");await click("#add");
+    let draftIndex=0;
+    await page.route("**/api/analyze",route=>route.fulfill({json:{
+      id:"mock-"+(++draftIndex),points:[],
+      draft:{name:"批次",category:"站姿",tags:[],description:"站立",prompt:"standing",note:""}
+    }}),{times:2});
+    await click("#pickPoseRole");await click("#poseRoleCards .pair button:first-child");
+    await page.fill("#poseRoleName","批次角色");await click("#applyPoseRole");
+    await page.setInputFiles("#batchFile",["static/example.png","assets/6.jpg"]);
+    await wait("#save:not(:disabled)");
+    assert.match(await page.innerText("#poseRoleStatus"),/批次角色/);
+    await click("#clearPoseRole");await click("#queue button:nth-child(2)");
+    assert.match(await page.innerText("#poseRoleStatus"),/批次角色/);
+    await click("#editPoseRole");await click("#saveRoleCopy");
+    await page.fill("#charNameInput","測試副本");await click("#charNameForm button[type=submit]");
+    await page.waitForFunction(()=>document.querySelector("#roleCount").textContent==="2");
+    await click("#applyPoseRole");
+    assert.match(await page.innerText("#poseRoleStatus"),/測試副本/);
+    await click("#queue button:nth-child(1)");
+    assert.equal(await page.isVisible("#clearPoseRole"),false);
+    page.once("dialog",d=>d.accept());await click("#cancel");
+    await click("#rolesTab");assert.match(await page.innerText("#roleCards"),/測試副本/);
     await go(require("node:url").pathToFileURL(path.resolve("krea2-prompt-generatorV0.5.html")).href);
     await page.setInputFiles("#cfile",work+"/legacy.json");
     await page.waitForFunction(()=>Array.from(document.querySelector("#pose").options).some(o=>o.text.includes("測試二")));

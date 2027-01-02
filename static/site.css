@@ -44,14 +44,22 @@ nav button.current:after{content:"";position:absolute;bottom:-1px;height:3px;bor
 .tools button+button{position:relative;margin-left:9px}
 .tools button+button:before{content:"";position:absolute;left:-9px;width:1px;height:17px;background:var(--line)}
 main{display:grid;grid-template-columns:minmax(0,1fr) clamp(330px,26vw,378px);align-items:start;gap:clamp(26px,2.6vw,46px);padding-block:32px 55px}
-.library{min-width:0}
-.heading{gap:12px;min-height:42px}
-#count{color:var(--sub);background:#e9ebe6;font:600 13px "Segoe UI",sans-serif;line-height:24px;min-width:29px;padding:0 8px;text-align:center;border-radius:7px}
-.search{position:relative;width:clamp(198px,19vw,320px)}
+.library{min-width:0;container-type:inline-size}
+.heading{gap:12px;min-height:42px;margin-bottom:21px;flex-wrap:wrap}
+#heading{scroll-margin-top:20px}
+#libraryTabs{display:flex;align-items:stretch;margin-left:auto;gap:3px;background:#eaece7;border-radius:12px;padding:4px}
+#libraryTabs button{min-height:36px;font-size:13px;padding:0 13px;gap:7px;background:none;border:none;color:#546159}
+#libraryTabs button:hover{color:var(--green);background:#ffffff85}
+#libraryTabs button[aria-selected=true]{background:#fff;color:var(--dark);box-shadow:0 1px 4px #2b372523;font-weight:700}
+#libraryTabs svg{width:16px;height:16px}
+#libraryTabs b,#favoriteCount{color:var(--sub);font:600 12px/20px "Segoe UI",sans-serif;min-width:20px;text-align:center;border-radius:6px;padding:0 5px;background:#dfe3dc}
+#libraryTabs [aria-selected=true] b{color:var(--green);background:#e2eee5}
+.libraryTools{display:flex;align-items:center;gap:16px}
+.search{position:relative;min-width:0;flex:1;max-width:420px}
 .search>svg{position:absolute;left:13px;color:#808984}
 .search input{padding-left:39px}
 #add{padding:0 17px}
-.filters{margin:23px 0 20px;gap:14px}
+.filters{margin:15px 0 19px;gap:14px}
 #chips{flex-wrap:wrap;gap:5px;flex:1}
 #poseTags,#styleFilters{display:flex;gap:6px;flex-wrap:wrap}
 #poseTags{margin-top:8px}
@@ -258,16 +266,38 @@ main{display:block;padding:23px var(--gutter) 78px}aside{position:static;margin-
 :root{--gutter:16px}h1{font-size:23px}.heading{gap:9px}.heading .primary{margin-left:auto;min-height:38px;padding-inline:13px}.search{order:3;width:100%;margin-top:6px}.filters{margin:12px 0 16px;gap:5px}#cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:19px 13px}.tile strong{margin-top:8px}.tile .meta{margin-top:1px}nav{justify-content:space-between;gap:8px}nav button{gap:6px}nav svg{width:16px}#fields{grid-template-columns:1fr;gap:17px}.stage{height:240px}#editPhoto{max-height:240px}.pad,#fields{padding:16px}#batch{padding:16px 16px 0}.dialogHead,.dialogFoot{padding:12px 14px}.dialogFoot button{padding:0 11px;font-size:13px}.compare{gap:7px}.compare figcaption{font-size:12px}.card .heart,.tick{top:8px}.card .heart{right:8px}.tick{left:8px}.studioBody{padding-inline:18px}
 }
 
-/* 女主角設定 */
-#character{display:none}
-@media(min-width:1400px){
-main{grid-template-columns:minmax(0,1fr) clamp(320px,23vw,390px) clamp(310px,21vw,380px)}
-#character{display:block}
-.tools #characterOpen{display:none}
-}
-dialog.sideDialog{width:min(440px,96vw);max-height:92dvh;padding:0;overflow:auto}
-dialog.sideDialog #character{display:block;position:static;max-height:none;border:0;box-shadow:none;border-radius:0;overflow:visible}
-#character .studioHead{position:sticky;top:0;background:#fff;z-index:2}
+/* 知識圖庫 · 角色資料庫 */
+#characterOpen{margin-top:16px;width:100%;background:var(--soft);border:1px solid #dbe6dd;color:var(--green);font-size:13px;padding:0 11px}
+#characterOpen:hover{border-color:#96b5a2}
+#currentRole{margin-left:auto;font-size:12px;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+#roleInfo{font-size:13px;margin:16px 0}
+.roleGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,264px),1fr));gap:18px}
+.roleCard,.charPreview,.charFields{min-width:0;background:#fff;border:1px solid var(--line);border-radius:15px;padding:16px}
+.roleCard{display:flex;flex-direction:column;gap:10px}
+.roleCard.selected{border-color:var(--green);box-shadow:0 0 0 1px var(--green)}
+.roleCard h3,.roleCard p{overflow-wrap:anywhere}
+.roleCard h3 small{display:inline-block;margin-left:8px;background:var(--soft);color:var(--green);font-weight:500;padding:0 6px;border-radius:5px}
+.roleCard p{font-size:13px;margin-bottom:5px}
+.roleCard .pair{margin-top:auto}
+.roleCard .applyRole:disabled{opacity:1;background:var(--soft);color:var(--green);border-color:transparent}
+.roleSamples{display:grid;grid-template-columns:2fr 1fr;gap:4px;aspect-ratio:3/2;overflow:hidden;border-radius:9px;margin-bottom:4px}
+.roleSamples span{position:relative;background:var(--soft);display:grid;place-items:center;min-height:0}
+.roleSamples span:first-child{grid-row:span 2}
+.roleSamples img{position:absolute;width:100%;height:100%;object-fit:cover}
+.roleSamples small{position:absolute;bottom:4px;left:5px;background:#18251fb8;font-size:11px;padding:0 6px;color:white;border-radius:4px}
+/* 知識圖庫 · 女主角設定 */
+.charEditor{display:grid;grid-template-columns:clamp(284px,34%,350px) minmax(0,1fr);align-items:start;gap:18px}
+.charPreview{position:sticky;top:18px}
+.charPreview .studioHead{padding:0 0 10px;border:0}
+.charPreview .studioHead h2{font-size:17px}
+.charFields{padding:19px}
+.charFields .step{padding-top:14px;margin-top:15px;border-top:1px solid #eaebe6;flex-wrap:wrap}
+.charField .pick select{padding-left:12px}
+.charFields .thumbGrid{grid-template-columns:repeat(auto-fit,minmax(72px,1fr))}
+.charFields .thumb:not(.custom){justify-content:flex-start}
+.charFields .swatchGrid{grid-template-columns:repeat(auto-fill,minmax(65px,1fr))}
+.charMeasures{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:12px;margin-top:12px}
+.charMeasures strong{display:block;font-size:13px;margin-bottom:6px}
 .figureBox{position:relative;height:340px;margin-bottom:12px;border-radius:13px;border:1px solid var(--line);background:radial-gradient(circle at 50% 32%,#f4f6f2,#e6ebe4);overflow:hidden}
 .figureBox:not(:has(.figWrap)){display:grid;place-content:center;justify-items:center;gap:5px;text-align:center;padding:10px}
 .figureBox small{max-width:90%}
@@ -281,15 +311,18 @@ dialog.sideDialog #character{display:block;position:static;max-height:none;borde
 .figSpin{margin-left:auto;font-size:12px;color:var(--sub)}
 .figHint{display:block;padding:0 10px 6px;font-size:11.5px;color:var(--sub);text-align:center}
 .figurePlaceholder{font:650 15px "Segoe UI",sans-serif;color:var(--green);letter-spacing:.12em}
-.charSummary{display:grid;gap:2px;margin:0 0 2px;font-size:12.5px;line-height:1.6;color:var(--sub)}
+.charSummary{display:grid;gap:2px;margin:0 0 2px;font-size:12.5px;line-height:1.6;color:var(--sub);overflow-wrap:anywhere}
 .charSummary strong{font-weight:650;color:var(--ink)}
-.charLib{display:grid;gap:6px}
-.charActions{display:flex;gap:16px;justify-content:flex-end;align-items:center;padding:0 2px}
-.charLib .pick svg:first-child{display:none}
-.charLib .pick select{height:40px;padding:0 32px 0 12px}
-.charLib button.link{min-height:30px}
+.charLib{display:grid;gap:10px}
+.charActions{display:flex;gap:9px;align-items:center;justify-content:flex-end}
+.charActions button{font-size:13px;min-height:34px;padding:0 13px}
+.charActions button.link{padding:0 2px;margin-right:auto}
+.charLib .pick select{height:40px}
 button.link.danger{color:#ac4534}
-.charStatus{display:block;margin-top:7px;color:#8a6a1f}
+.charStatus{display:block;margin-top:7px;color:#8a6a1f;overflow-wrap:anywhere}
+.charPreview .figureBox{margin-top:12px}
+.charPreview .figView{padding:0 8px;min-height:30px;font-size:12px}
+.charPreview .figSpin{margin:0 0 0 auto;white-space:nowrap}
 .charStatus:empty{display:none}
 .charHint{display:block;margin-top:5px;min-height:16px}
 .charCustom textarea{margin-top:7px;font-size:13px;min-height:38px}
@@ -299,9 +332,9 @@ button.link.danger{color:#ac4534}
 .charPrompt .check{margin:0;font-weight:600}
 .charPrompt .charHint{margin:0;font-family:ui-monospace,Consolas,monospace;font-size:11.5px;line-height:1.5;color:var(--sub);word-break:break-word}
 .charPrompt .charNote{margin:0}
-.charScopeField{display:grid;gap:5px;margin:0;font-weight:500}
+.charScopeField.field:not(:first-child){display:grid;gap:5px;margin:0;font-weight:500}
+.charScopeField .pick select{margin:0}
 .charScopeField .pick select:disabled{opacity:.55}
-#character .charField+.charField{margin-top:12px}
 .thumbGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
 .swatchGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
 .thumb{padding:0;min-height:0;display:flex;flex-direction:column;align-items:stretch;gap:0;border-radius:10px;overflow:hidden;background:#f7f8f5;font-weight:500;white-space:normal;line-height:1.3;transition:background .16s,border-color .16s}
@@ -315,3 +348,56 @@ button.link.danger{color:#ac4534}
 .swatch.current>i{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--green)}
 .swatch span{padding-top:5px}
 .thumb.iconOption>i{background:var(--soft);color:var(--green);font-size:26px}
+@container(max-width:680px){
+  .charEditor{grid-template-columns:minmax(0,1fr);gap:8px;background:white;border:1px solid var(--line);border-radius:15px;padding:14px}
+  .charPreview{display:contents}
+  .charPreview .studioHead{padding-bottom:0}
+  .charLib{position:sticky;top:0;z-index:2;grid-template-columns:minmax(0,1fr) auto;gap:9px;align-items:center;background:white;border-bottom:1px solid var(--line);padding:8px 0}
+  .charLib .pick select{font-size:13px;text-overflow:ellipsis;padding-left:9px;padding-right:23px}
+  .charLib .pick svg:first-child{display:none}
+  .charLib .pick svg:last-child{right:6px}
+  .charActions{gap:6px}
+  .charActions button{padding:0 8px}
+  .charFields{border:0;padding:6px 0}
+  .charFields :is(button,select,textarea,input){scroll-margin-top:65px}
+  #libraryTabs{width:100%}
+  #libraryTabs button{flex:1 0 auto;padding-inline:6px;gap:5px}
+  .libraryTools{gap:10px}
+  .libraryTools .search{width:auto;order:0;margin-top:0;max-width:none}
+  .libraryTools .sort select{width:26px;padding-left:26px}
+  .libraryTools .sort svg{left:5px}
+  #roleManage span{display:none}
+  #roleManage{padding-inline:9px}
+}
+@container(max-width:405px){
+  #libraryTabs svg{display:none}
+  #libraryTabs button{padding-inline:3px;font-size:12px;gap:3px}
+  .libraryTools{gap:7px}
+  .libraryTools .primary,#add{padding:0 10px;font-size:13px;gap:4px}
+  .libraryTools input{font-size:13px;padding-left:30px}
+  .libraryTools .search svg{left:8px;width:15px}
+  .charEditor{padding:11px}
+}
+
+/* 逐張編輯姿勢的角色副本 */
+#poseRoleBar{margin:14px 24px 0;padding:12px 14px;background:var(--soft);border-radius:12px}
+#poseRoleBar .line{flex-wrap:wrap}
+#poseRoleBar button:not(.link){min-height:35px;color:var(--green);font-size:13px;padding:0 12px}
+#poseRoleStatus{display:block;margin-top:6px;overflow-wrap:anywhere}
+#poseRoleDialog{width:min(960px,96vw);background:var(--paper)}
+#poseRoleDialog .dialogHead{gap:16px}
+.poseRoleBody{padding:16px;container-type:inline-size}
+#poseRoleEditor .charPreview{top:80px}
+#poseRoleEditor .charPreview small{overflow-wrap:anywhere}
+#poseRoleEditor .charFields :is(input,textarea,select,button){scroll-margin-block:86px}
+#poseRoleLibrary .search{max-width:none}
+#poseRoleHint{font-size:13px;margin:10px 0 16px}
+#saveRoleCopy{margin-top:8px}
+#poseRoleBar:has(#clearPoseRole:not([hidden])) #poseRoleStatus{color:var(--green);font-weight:600}
+@media(max-width:640px){
+  #poseRoleBar{margin-inline:16px;padding:10px}
+  #poseRoleBar button:not(.link){font-size:12px;padding:0 8px;gap:4px}
+  #poseRoleBar button svg{width:15px}
+  .poseRoleBody{padding:10px}
+  #poseRoleEditor .charPreview .figureBox{height:290px}
+}

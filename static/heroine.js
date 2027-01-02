@@ -20,9 +20,10 @@ export function heroineBlocks(settings, catalog, scope="all"){
   const ethnicity = pick(group("ethnicity"), settings), age = pick(group("age"), settings);
   const hair = pick(group("hair"), settings), color = pick(group("hairColor"), settings);
   const who = ethnicity.custom || ethnicity.option.adj || "Japanese";
-  const identity = join([age.option?.age ? `${age.option.age}-year-old ${who} woman` : who, age.option?.tag]);
-  const colorWord = color.custom ? color.custom + " hair" : color.option.adj;
-  const hairPhrase = hair.custom ? join([colorWord, hair.custom]) : `${colorWord} ${hair.option.style}`;
+  // The tag formats already introduce "1 adult woman". Add attributes only.
+  const identity = join([age.option?.age && age.option.age+" years old", who, age.option?.tag]);
+  const colorWord = color.custom ? color.custom.replace(/\s+hair$/i,"") : color.option.adj;
+  const hairPhrase = hair.custom ? join([colorWord+" hair", hair.custom]) : `${colorWord} ${hair.option.style}`;
   const expression = tagOf(group("expression"), settings);
   const figure = full ? ["height", "waist", "hips", "bust", "muscle"].map(k=>tagOf(group(k), settings)).filter(Boolean) : [];
   const skin = full ? tagOf(group("skin"), settings) : "";
@@ -37,18 +38,27 @@ export function heroineBlocks(settings, catalog, scope="all"){
   return blocks;
 }
 
-// Remove gaze and expression clauses from a pose description so the heroine's
-// expression is the only one. Head turns and every other movement stay.
+// Expressions can occur between two movements, or at the beginning of a
+// sentence. Drop just those clauses, retaining head turns, gestures and props.
+const faceClause = /^(?:as\s+)?(?:(?:she|the (?:subject|woman|model))\s+(?:is\s+)?)?(?:looking|looks?|gazes?|gazing|stares?|staring|glancing|smiling|smiles?|laughing|laughs?|winking|peering|(?:her |the )?(?:gaze|expression|eyes)|(?:keep|keeping) (?:a |an )?\w+ expression)\b/i;
+const smileClause = /^(?:with |showing )?(?:a |an |her )?(?:[\w-]+ ){0,3}(?:smile|expression|gaze)(?: on her face)?$/i;
 export function stripExpression(text=""){
-  return String(text)
-    .replace(/(?:,\s*|\s+)(?:and\s+)?to\s+(?:look|gaze|stare|smile|laugh)\s+(?:directly\s+)?(?:into|at|toward|towards)\s+the\s+camera/gi, "")
-    .replace(/,\s*head\s+(?:lifted|raised|turned|angled|tilted)\s+(?:slightly\s+)?(?:toward|towards|at)\s+the\s+camera/gi, "")
-    .replace(/(?:,\s*|;\s*)(?:and\s+)?(?:she\s+)?(?:looking|looks?|gazing|staring|glancing|smiling|smiles?|laughing|laughs|winking|peering)\b[^,.;]*(?=[.;]|$)/gi, "")
-    .replace(/(^|[.。!]\s+)(?:look|gaze|stare)\s+(?:straight\s+|directly\s+)?(?:into|at|toward)\s+the\s+(?:camera|lens|viewer)[^.;]*\.?\s*/gi, "$1")
-    .replace(/(^|[.。!]\s+)(?:smile|laugh)\s+(?:softly|warmly|gently|openly|brightly|at the camera)[^.;]*\.?\s*/gi, "$1")
-    .replace(/\s+(?:with|keeping|in|showing)\s+(?:a|an|her)?\s*(?:(?:soft|gentle|calm|warm|sweet|surprised|shy|playful|pensive|relaxed|alluring|flirty|focused|serious|dreamy|radiant|thoughtful|seductive|neutral)\s+)*(?:smile|expression|gaze|look)\b[^,.;]*/gi, "")
-    .replace(/,\s*(?:gaze|expression|eyes)\s+[^,.;]*(?=[.;]|$)/gi, "")
-    .replace(/\s{2,}/g, " ").replace(/\s+([.,;])/g, "$1").trim();
+  const clean = String(text)
+    .replace(/\b(bright|soft|gentle|calm),\s+(?=(?:slightly )?[\w-]+ (?:smile|expression)\b)/gi,"$1 ")
+    .replace(/\s+with (?:direct )?eye contact\b/gi,"")
+    .replace(/(?:,\s*|\s+)(?:and\s+)?to\s+(?:look|gaze|stare|smile|laugh)\s+(?:directly\s+)?(?:into|at|toward|towards)\s+the\s+camera/gi,"")
+    .replace(/\s+(?:with|keeping|showing|in)\s+(?:(?:a|an|her)\s+)?(?:(?:soft|gentle|faint|slight|candid|calm|warm|sweet|surprised|shy|playful|pensive|relaxed|alluring|flirty|focused|serious|dreamy|radiant|thoughtful|seductive|neutral)\s+)*(?:smile|expression|gaze|look)\b(?: on her face)?/gi,"");
+  return clean.replace(/[^.!?。！？]+[.!?。！？]?/g,sentence=>{
+    const end=sentence.match(/[.!?。！？]$/)?.[0] || "";
+    const parts=sentence.slice(0,sentence.length-end.length).trim().split(/(\s*[,;]\s*(?:(?:and|while)\s+)?|\s+(?:and|while)\s+)/i);
+    let kept="";
+    for(let i=0;i<parts.length;i+=2){
+      const part=parts[i];
+      if(!part || faceClause.test(part) || smileClause.test(part))continue;
+      kept+=(kept?parts[i-1]:"")+part;
+    }
+    return kept ? sentence.match(/^\s*/)[0]+kept+end : "";
+  }).trim();
 }
 
 // The private phrases are only written for NSFW outfits, and then the default

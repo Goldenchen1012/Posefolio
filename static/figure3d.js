@@ -172,7 +172,7 @@ export function figure3d(container, catalog){
     return b;
   });
   const spin = el("label", "check figSpin");
-  const spinBox = el("input"); spinBox.type = "checkbox"; spinBox.id = "figSpin";
+  const spinBox = el("input"); spinBox.type = "checkbox"; spinBox.id = container.id === "poseFigure" ? "poseFigSpin" : "figSpin";
   spin.append(spinBox, document.createTextNode("自動旋轉"));
   controls.append(...viewButtons, spin);
   const hint = el("small", "figHint", "拖曳旋轉、滾輪縮放、雙擊歸位");

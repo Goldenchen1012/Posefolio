@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Posefolio v0.2.0 · 寫真姿勢庫</title>
+<title>Posefolio v0.2.0 · 知識圖庫</title>
 <link rel="icon" href="/static/mark.svg">
 <link rel="stylesheet" href="/static/site.css">
 <script type="module" src="/static/app.js"></script>
@@ -13,39 +13,57 @@
   <div class="bar">
     <a class="brand" href="/"><img alt="" src="/static/mark.svg" width="33" height="33">Posefolio</a>
     <nav>
-      <button class="current" id="all"><i data-i="grid"></i>姿勢圖庫</button>
+      <button class="current" id="all"><i data-i="grid"></i>知識圖庫</button>
       <button id="favs"><i data-i="heart"></i>我的收藏</button>
       <button id="example"><i data-i="compare"></i>生成範例</button>
     </nav>
     <div class="right tools">
-      <button id="characterOpen" title="女主角設定"><i data-i="tune"></i><span>女主角</span></button>
       <button id="manage" title="資料管理"><i data-i="database"></i><span>資料管理</span></button>
       <button id="settings" title="設定"><i data-i="settings"></i><span>設定</span></button>
     </div>
   </div>
 </header>
 <main>
-  <section class="library">
+  <section class="library" aria-labelledby="heading">
     <div class="heading">
-      <h1 id="heading">姿勢圖庫</h1><b id="count"></b>
-      <div class="search right"><i data-i="search"></i><input id="query" type="search" placeholder="搜尋姿勢、標籤…" aria-label="搜尋姿勢與標籤"></div>
-      <button class="primary" id="add"><i data-i="plus"></i>新增姿勢</button>
+      <h1 id="heading">知識圖庫</h1><b id="favoriteCount" hidden></b>
+      <div id="libraryTabs" role="tablist" aria-label="知識圖庫內容">
+        <button id="poseTab" role="tab" aria-selected="true" aria-controls="poseLibrary"><i data-i="grid"></i>姿勢<b id="count"></b></button>
+        <button id="characterTab" role="tab" aria-selected="false" aria-controls="character" tabindex="-1"><i data-i="tune"></i>女主角設定</button>
+        <button id="rolesTab" role="tab" aria-selected="false" aria-controls="roleLibrary" tabindex="-1"><i data-i="users"></i>角色資料庫<b id="roleCount"></b></button>
+      </div>
     </div>
-    <div class="filters">
-      <div id="chips"></div>
-      <label class="sort right" title="排序"><i data-i="sort"></i><select id="sort" aria-label="排序">
-        <option value="recent">最新加入</option><option value="oldest">最早加入</option><option value="name">依名稱</option>
-      </select></label>
+    <div id="poseLibrary" role="tabpanel" aria-labelledby="poseTab">
+      <div class="libraryTools">
+        <div class="search"><i data-i="search"></i><input id="query" type="search" placeholder="搜尋姿勢、標籤…" aria-label="搜尋姿勢與標籤"></div>
+        <label class="sort right" title="排序"><i data-i="sort"></i><select id="sort" aria-label="排序">
+          <option value="recent">最新加入</option><option value="oldest">最早加入</option><option value="name">依名稱</option>
+        </select></label>
+        <button class="primary" id="add"><i data-i="plus"></i>新增姿勢</button>
+      </div>
+      <div class="filters"><div id="chips"></div></div>
+      <div id="styleFilters" role="group" aria-label="姿勢細分類" hidden></div>
+      <div id="cards"></div>
+      <button id="more" hidden>載入更多</button>
+      <div id="empty" hidden><i data-i="grid"></i><h3></h3><button id="clear">查看全部姿勢</button></div>
+      <p class="footnote"><i data-i="harddrive"></i>本機圖庫<span>·</span>內建照片為 AI 生成示意圖</p>
     </div>
-    <div id="styleFilters" role="group" aria-label="姿勢細分類" hidden></div>
-    <div id="cards"></div>
-    <button id="more" hidden>載入更多</button>
-    <div id="empty" hidden><i data-i="grid"></i><h3></h3><button id="clear">查看全部姿勢</button></div>
-    <p class="footnote"><i data-i="harddrive"></i>本機圖庫<span>·</span>內建照片為 AI 生成示意圖</p>
+    <div id="character" class="charEditor" role="tabpanel" aria-labelledby="characterTab" hidden></div>
+    <div id="roleLibrary" role="tabpanel" aria-labelledby="rolesTab" hidden>
+      <div class="libraryTools">
+        <div class="search"><i data-i="search"></i><input id="roleQuery" type="search" placeholder="搜尋角色名稱、髮型、妝容…" aria-label="搜尋角色名稱與外貌"></div>
+        <button id="roleManage" class="right" title="匯入或匯出角色資料庫" aria-label="匯入或匯出角色資料庫"><i data-i="database"></i><span>匯入／匯出</span></button>
+        <button id="newRole" class="primary" disabled><i data-i="plus"></i>新增角色</button>
+      </div>
+      <p id="roleInfo" role="status">正在載入角色資料庫…</p>
+      <div id="roleCards" class="roleGrid"></div>
+      <button id="clearRoleQuery" hidden>查看全部角色</button>
+    </div>
   </section>
   <aside id="studio">
     <div class="studioHead"><i data-i="sparkle"></i><h2>原景生圖</h2><button class="right icon" id="reset" title="重設生圖選項" aria-label="重設生圖選項"><i data-i="reset"></i></button></div>
     <div class="studioBody">
+      <button id="characterOpen" aria-controls="character" title="前往知識圖庫的女主角設定"><i data-i="users"></i>女主角<span id="currentRole">載入中…</span><i data-i="right"></i></button>
       <div class="step"><b>1</b>人物原照<button class="link right" id="useExample">試用範例</button></div>
       <button class="drop" id="targetDrop">
         <i data-i="image"></i><strong>點擊或拖曳人物照片</strong><small>JPG、PNG、WebP · 上限 25 MB</small>
@@ -54,6 +72,10 @@
       <input type="file" hidden id="targetFile" accept="image/jpeg,image/png,image/webp">
       <div class="step"><b>2</b>參考姿勢<button class="link right" id="detail">查看詳情<i data-i="right"></i></button></div>
       <button class="chosen" id="chosen"></button>
+      <div id="poseRoleChoice" class="poseChoice" hidden>
+        <label class="check"><input type="checkbox" id="usePoseRole" autocomplete="off" aria-describedby="poseRolePreview">沿用參考姿勢的女主角</label>
+        <small id="poseRolePreview"></small>
+      </div>
       <small id="motionNotice" role="status" hidden></small>
       <div class="step"><b>3</b><label for="wear">服裝搭配</label><span class="age" id="wear18" hidden>18+</span></div>
       <div class="pick"><i data-i="grid"></i><select id="wearCat" aria-label="服裝分類"></select><i data-i="down"></i></div>
@@ -178,20 +200,25 @@
       <small class="privacy"><i data-i="lock"></i>確認生成後才會將照片傳送至 Krea</small>
     </div>
   </aside>
-  <aside id="character" class="character" aria-label="女主角設定"></aside>
 </main>
 <button id="mobile" class="primary"><i data-i="sparkle"></i>原景生圖</button>
 
-<dialog id="characterDialog" class="sideDialog" aria-label="女主角設定"></dialog>
-
-<dialog id="editor">
-  <div class="dialogHead"><h2 id="editTitle">姿勢詳情</h2><button class="icon right close" aria-label="關閉"><i data-i="close"></i></button></div>
+<dialog id="editor" aria-labelledby="editTitle">
+  <div class="dialogHead"><h2 id="editTitle">新增姿勢</h2><button class="icon right close" aria-label="關閉"><i data-i="close"></i></button></div>
   <section id="batch">
     <button class="drop" id="batchDrop"><i data-i="upload"></i><strong>點擊選擇或拖曳多張照片</strong><small>一次可選多張單人照，照片會逐張辨識</small></button>
     <input type="file" id="batchFile" hidden multiple accept="image/jpeg,image/png,image/webp">
     <p id="analyzer"></p>
     <div class="batchline"><strong id="batchStatus"></strong><button class="link right" id="append">＋ 繼續加入</button></div>
     <div id="queue"></div>
+  </section>
+  <section id="poseRoleBar" aria-label="姿勢的女主角">
+    <div class="line">
+      <button id="editPoseRole"><i data-i="tune"></i>女主角設定</button>
+      <button id="pickPoseRole"><i data-i="users"></i>角色資料庫</button>
+      <button id="clearPoseRole" class="link right" hidden>解除套用</button>
+    </div>
+    <small id="poseRoleStatus" role="status"></small>
   </section>
   <div id="fields">
     <div>
@@ -228,7 +255,7 @@
       <div class="line"><button type="button" class="link" id="useZh">沿用中文描述</button><button type="button" class="link right" id="copyPose"><i data-i="copy"></i>複製動作</button></div>
       <details id="looks" open>
         <summary><i data-i="tune"></i>人物外貌、服裝與場景<i data-i="down" class="right"></i></summary>
-        <small class="lookNote">生圖時固定使用單人、24 歲日本女性。白皙透光為預設膚色，髮型、妝容與飾品可自行調整。</small>
+        <small class="lookNote">這些欄位保留照片的辨識結果。女主角設定會另外儲存，可在原景生圖勾選沿用。</small>
         <label class="field">人物外貌<textarea name="subject" rows="2" maxlength="300" placeholder="例：單人，年輕成年女性，24歲，日本人，白皙透光，黑色長髮，淡妝"></textarea></label>
         <div class="field">
           <div class="promptHead"><label for="edit-subjectPrompt">外貌提示詞（英文）</label><small role="status"></small><button type="button" class="link" hidden>重試</button></div>
@@ -252,6 +279,39 @@
     <button id="skip">移除此張</button>
     <button id="cancel" class="right close">取消</button>
     <button id="save" class="primary">儲存修改</button>
+  </div>
+</dialog>
+
+<dialog id="poseRoleDialog" aria-labelledby="poseRoleTitle">
+  <div class="dialogHead">
+    <h2 id="poseRoleTitle">女主角設定</h2>
+    <button id="switchPoseRole" class="link right">角色資料庫</button>
+    <button class="icon close" aria-label="關閉"><i data-i="close"></i></button>
+  </div>
+  <div class="poseRoleBody">
+    <div id="poseRoleEditor" class="charEditor">
+      <div class="charPreview">
+        <label class="field">角色名稱<input id="poseRoleName" maxlength="80" placeholder="自訂女主角"></label>
+        <div class="figureBox" id="poseFigure"></div>
+        <small>設定只隨姿勢儲存，不會改動原角色。若想重複使用，可另存到角色庫。</small>
+        <button id="saveRoleCopy" class="link">另存到角色庫…</button>
+      </div>
+      <div class="charFields" id="poseRoleFields">
+        <label class="field">沿用時的套用範圍<select id="poseRoleScope">
+          <option value="all">全部外貌（髮型、妝容、表情、膚色、身材）</option>
+          <option value="look">只髮型、髮色、妝容、表情</option>
+        </select></label>
+      </div>
+    </div>
+    <div id="poseRoleLibrary" hidden>
+      <div class="search"><i data-i="search"></i><input id="poseRoleQuery" type="search" placeholder="搜尋角色名稱、髮型、妝容…" aria-label="搜尋可套用的角色"></div>
+      <p id="poseRoleHint" role="status"></p>
+      <div id="poseRoleCards" class="roleGrid"></div>
+    </div>
+  </div>
+  <div class="dialogFoot">
+    <button class="right close">取消</button>
+    <button class="primary" id="applyPoseRole">套用至姿勢</button>
   </div>
 </dialog>
 
@@ -293,9 +353,9 @@
     <label class="check"><input type="checkbox" id="overwrite">匯入時以備份更新相同照片的文字與收藏</label>
     <small id="restoreStatus"></small>
     <hr>
-    <h3>女主角庫</h3>
-    <p>女主角設定與姿勢存在同一個本機資料庫。ZIP 備份會一併包含；也可以單獨匯出 JSON，方便存檔或與朋友交換（不含照片）。</p>
-    <div class="pair"><a class="button" id="charExport" href="/api/characters/export" download="Posefolio-characters.json"><i data-i="download"></i>匯出女主角庫</a><button id="charImport"><i data-i="upload"></i>匯入女主角庫</button></div>
+    <h3 id="roleDataTitle">角色資料庫</h3>
+    <p>ZIP 備份包含已儲存的角色和姿勢。單獨匯出角色 JSON 會包含所有角色設定，不含照片。</p>
+    <div class="pair"><a class="button" id="charExport" href="/api/characters/export" download="Posefolio-characters.json"><i data-i="download"></i>匯出角色</a><button id="charImport"><i data-i="upload"></i>匯入角色</button></div>
     <input type="file" id="charImportFile" accept=".json,application/json" hidden>
     <label class="check"><input type="checkbox" id="charOverwrite">匯入時以檔案內容覆寫同名稱的女主角</label>
     <small id="charImportStatus"></small>

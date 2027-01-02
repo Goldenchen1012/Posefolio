@@ -218,6 +218,17 @@ function describeInstruction(text){
 // Shorten the recurring joint descriptions from recognize.py, keeping the
 // actual movement independent from the library category used for framing.
 const ongoingActions=new Set([...actions.values(),"seated","posing","walking","running","dancing"]);
+
+// A translated caption can introduce the same woman again. Only fold a
+// recognized leading action into the existing subject, never a prop or a name.
+export function subjectMotion(text){
+  return text.replace(/(^|[,;.!?]\s+)(?:(?:a|the)\s+)?(?:woman|model|subject)\s+(?:is\s+)?([a-z]+)\b/gi,(match,sep,verb)=>{
+    const word=verb.toLowerCase();
+    const action=ongoingActions.has(word)?word:actions.get(word.replace(/s$/,"")) || actions.get(word.replace(/es$/,""));
+    return action ? sep+action : match;
+  }).replace(/\bleaning (against [^,;.]+) with her back to the side\b/gi,"leaning sideways $1");
+}
+
 function compactPose(prompt,surface){
   const parts=trimEnd(prompt).split(/\.\s+/);
   return parts.map(part=>{
@@ -346,6 +357,10 @@ function compactScene({original,hasTarget,frame,setting,poseScene,camera}){
   return {place:join(tags),angle:eye>=0?"eye-level photography":"",surface:hotel?" on a soft carpet":""};
 }
 
+function expressionSentence(expression){
+  return sentence(/^(?:looking|laughing|smiling|gazing)\b/i.test(expression)?"She is "+expression:expression);
+}
+
 function compactPrompt(options,lens){
   const {pose,look,hasTarget,clothes,cloth,extra,camera,frame,single,hero,nsfw}=options;
   const {style="photorealistic editorial portrait",texture,light,depth}=camera;
@@ -362,7 +377,7 @@ function compactPrompt(options,lens){
     hero&&sentence("She has "+hero.hair),
     hero&&hero.makeup&&sentence("She wears "+hero.makeup)
   ].filter(Boolean).join(" ");
-  const poseText=compactPose(pose.prompt,surface)+(hero?.expression?" "+sentence(hero.expression):"")+
+  const poseText=compactPose(pose.prompt,surface)+(hero?.expression?" "+expressionSentence(hero.expression):"")+
     (hero&&nsfw&&hero.priv.length?" "+sentence(join(hero.priv)):"");
   const wide=frame===frames.reclining;
   const sceneFirst=!options.original&&!!place;
@@ -389,7 +404,7 @@ function photoPrompt(options){
   const lens=camera.lens==="auto"?(wide?"35mm f/2.8":close?"85mm f/1.8":"50mm f/2.8"):camera.lens;
   if(mode==="compact")return compactPrompt(options,lens);
   const subject=hero?heroineSubject(hero,look):portraitSubject(look);
-  const identity=hero?hasTarget&&!look&&"same woman as the source photo, unchanged facial features":
+  const identity=hero?hasTarget&&!look&&"unchanged facial features from the source photo":
     hasTarget&&!look&&"unchanged facial features and hairstyle from the source photo";
   const heroTags=hero?[hero.hair,hero.makeup,...hero.figure,hero.skin].filter(Boolean):[];
   const priv=hero&&nsfw&&hero.priv.length?hero.priv:[];
@@ -431,8 +446,8 @@ function photoPrompt(options){
     hero&&hero.makeup&&sentence("She wears "+hero.makeup),
     outfit&&sentence("They wear "+outfit),
     priv.length&&sentence("She has "+join(priv)),
-    poseDescription(pose.prompt),
-    hero?.expression&&sentence(hero.expression),
+    pose.prompt&&poseDescription(pose.prompt),
+    hero?.expression&&expressionSentence(hero.expression),
     !sceneFirst&&scene,
     !wide&&frame?.direction,
     light?sentence(light+" falls across the subject"):"",
@@ -468,7 +483,7 @@ function multiPrompt(options){
       setting?"Place the subject in this setting: "+trimEnd(setting)+". Match its lighting and perspective.":"",
     ref&&referenceInstruction(options),
     frame===frames.reclining&&frame.direction,
-    "Pose: "+pose.prompt,
+    pose.prompt&&"Pose: "+pose.prompt,
     frame!==frames.reclining&&frame?.direction,
     cloth?"Use only the outfit from image "+(ref?3:2)+", matching its materials, colors and cut.":
       clothes?"Dress the subject in "+clothes+".":"Keep the outfit and accessories from image 1.",
@@ -485,7 +500,7 @@ export function buildPrompt(options){
   const clothes=cloth?"":trimEnd(outfit).replace(/^wearing\s+/i,"");
   const frame=resolveFrame(pose,options.camera?.frame);
   const single=options.singleSubject===false?"":singleComposition;
-  const action=poseMotion(pose);
+  const action=subjectMotion(poseMotion(pose));
   if(!action)return "";
   const hero=heroine||null;
   const motion=frame===frames.reclining?recliningMotion(action,options.extra):action;

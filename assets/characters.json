@@ -34,7 +34,7 @@
       "options": [
         {"id": "highPonytail", "name": "高馬尾＋碎瀏海", "en": "high ponytail with wispy see-through bangs", "tag": "high ponytail with wispy see-through bangs", "style": "hair in a high ponytail with wispy see-through bangs"},
         {"id": "lowPonytail", "name": "低馬尾＋側分", "en": "low ponytail with a side part", "tag": "low ponytail with a side part", "style": "hair in a low ponytail with a side part"},
-        {"id": "twinTails", "name": "雙馬尾", "en": "twin tails", "tag": "twin tails", "style": "twin tails"},
+        {"id": "twinTails", "name": "雙馬尾", "en": "hair tied in pigtails", "tag": "hair tied in pigtails", "style": "hair tied in pigtails"},
         {"id": "bun", "name": "丸子頭", "en": "hair in a bun", "tag": "hair in a bun", "style": "hair in a neat bun"},
         {"id": "updo", "name": "後腦盤髮", "en": "hair in an elegant updo", "tag": "hair in an elegant updo", "style": "hair in an elegant updo"},
         {"id": "bob", "name": "鮑伯短髮", "en": "a short bob haircut", "tag": "a short bob haircut", "style": "hair in a short bob cut"},
@@ -88,7 +88,7 @@
       "options": [
         {"id": "smile", "name": "淺笑看鏡頭", "en": "gentle smile, looking at the camera", "tag": "gentle smile, looking at the camera"},
         {"id": "smileClosed", "name": "溫柔微笑閉眼", "en": "warm smile with eyes closed", "tag": "warm smile with eyes closed"},
-        {"id": "overShoulder", "name": "回眸淺笑", "en": "looking back over the shoulder with a slight smile", "tag": "looking back over the shoulder with a slight smile"},
+        {"id": "overShoulder", "name": "回眸淺笑", "en": "looking back over her shoulder at the camera with a slight smile", "tag": "looking back over her shoulder at the camera with a slight smile"},
         {"id": "laugh", "name": "開懷大笑", "en": "laughing openly", "tag": "laughing openly"},
         {"id": "shy", "name": "害羞低頭", "en": "shy look with head tilted down", "tag": "shy look with head tilted down"},
         {"id": "relaxed", "name": "慵懶放鬆", "en": "relaxed, dreamy expression", "tag": "relaxed, dreamy expression"},
