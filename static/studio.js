@@ -1,6 +1,6 @@
 import {$,api,el,img,toast,copy,saveBlob,fileInput,validatePhoto} from "./ui.js";
 import {sceneGroups} from "./scenes.js";
-import {NSFW_NOTE,buildPrompt,motionOnly,poseMotion,subjectMotion,portraitSubject,referenceInstruction,referenceSetting,resolveFrame,singleNegatives} from "./prompts.js";
+import {NSFW_NOTE,buildPrompt,handBasePrompt,motionOnly,poseMotion,subjectMotion,portraitSubject,referenceInstruction,referenceSetting,resolveFrame,singleNegatives} from "./prompts.js";
 import {GENITAL_TERM,stripExpression,heroineBlocks as roleBlocks} from "./heroine.js";
 
 // 保留原照固定排第一，自訂文字與參考照固定排最後，任何分類下都看得到。
@@ -257,7 +257,15 @@ export function studio(photo){
   singleSubject.onchange=frameSelect.onchange=compose;
   const drafts=new Map();
   let base="";
-  prompt.oninput=()=>drafts.set(activeMode(),{base,text:prompt.value});
+  const handSteps=$("handSteps");
+  function syncHandSteps(){
+    handSteps.hidden=legacy.checked||!handBasePrompt(base)||!handBasePrompt(prompt.value);
+    if(handSteps.hidden)handSteps.open=false;
+  }
+  prompt.oninput=()=>{
+    drafts.set(activeMode(),{base,text:prompt.value});
+    syncHandSteps();
+  };
   modeSelect.onchange=legacy.onchange=compose;
   for(const control of $("photoSettings").querySelectorAll("select"))control.onchange=compose;
 
@@ -302,7 +310,7 @@ export function studio(photo){
     const useLook=!poseRole()&&$("useLook").checked;
     $("subjectHint").hidden=legacy.checked&&!(useLook&&pose?.subjectPrompt);
     const camera=cameraOptions();
-    if(!pose){prompt.value="";return}
+    if(!pose){base=prompt.value="";syncHandSteps();return}
     const setting=scene.value==="custom"?customScene.value.trim():scene.selectedOptions[0].dataset.prompt;
     const outfit=usePoseOutfit.checked?poseOutfitOption.dataset.prompt:
       wear.value===KEEP[1]?null:wear.value===CUSTOM[1]?$("custom").value.trim():wear.value;
@@ -320,6 +328,7 @@ export function studio(photo){
     });
     const draft=drafts.get(mode);
     prompt.value=draft?.base===base?draft.text:base;
+    syncHandSteps();
   }
   function originalPrompt(setting,outfit,references,hero,nsfw){
     const use=$("useRef").checked;
@@ -440,6 +449,16 @@ export function studio(photo){
       copy(positive,"已複製正向提示詞");
     }
   }
+  $("copyHandBase").onclick=()=>{
+    try{verify(false)}catch(e){toast(e.message);return}
+    const text=handBasePrompt(prompt.value);
+    if(text)copy(text,"已複製握拳底圖提示詞，原本的正向提示詞已保留。");
+  };
+  $("copyHandEdit").onclick=()=>copy(
+    "Edit only the masked fist. Extend its index and middle fingers upward and slightly apart. "+
+    "Keep the thumb folded over the curled ring and little fingers. Preserve the wrist position, skin tone, lighting and everything outside the mask.",
+    "已複製手指重繪提示詞，請搭配局部遮罩使用。"
+  );
   $("copy").onclick=()=>copyPrompt(true);
   $("copyPositive").onclick=()=>copyPrompt(false);
   $("copyNegative").onclick=()=>copy(negative.value,"已複製負向提示詞，請貼到負向欄。");

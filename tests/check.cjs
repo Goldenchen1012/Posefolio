@@ -385,7 +385,7 @@ const py=spawn(process.env.PYTHON||"python",["tests/test_server.py"],{stdio:["ig
     assert.equal(new Set(negatives).size,negatives.length);
     for(const term of ["minor","childlike body","extra fingers","malformed hands","cropped head",
         "3d render","airbrushed skin","exposed genitals","duplicate people","multiple people",
-        "duplicate face","oversized face","double exposure","collage","inset portrait","overlapping portraits"]){
+        "extra arms","extra hands","detached hands","fused hands","duplicate face","oversized face","double exposure","collage","inset portrait","overlapping portraits"]){
       assert.ok(negatives.includes(term),term);
     }
     const turbo=await currentPrompt();
@@ -1228,33 +1228,147 @@ const py=spawn(process.env.PYTHON||"python",["tests/test_server.py"],{stdio:["ig
     await page.setInputFiles("#cfile",work+"/legacy.json");
     await page.waitForFunction(()=>Array.from(document.querySelector("#pose").options).some(o=>o.text.includes("測試二")));
     assert.equal(errors.length,0);
-    // A comma-joined summary pasted in front of the motion must not add a
-    // second woman. Run last: it reloads the studio with one extra pose.
-    await page.goto("http://127.0.0.1:"+port+"/");
-    await page.waitForSelector(".tile");
-    let messyPose=null;
-    await page.route("**/api/library",async route=>{
-      const response=await route.fetch(),data=await response.json();
-      const messy={...data.poses[0],id:"messy-summary-pose",name:"摘要動作",category:"站姿",tags:["直視鏡頭","微笑"],
-        prompt:"Single, young adult woman, 24 years old, Japanese, pale, translucent, long dark brown curled hair, light makeup, black cotton underwear, on a beach, natural light, eye level, cool tone. Standing upright, sweeping her hair behind her right ear.",
-        description:"單人，年輕成年女性，24歲，日本人，白皙透光，深棕色捲髮長髮，淡妝，黑色棉內衣，戶外海灘，自然光，平視，冷調.站直，用右手把耳邊的頭髮撥到耳後。",
-        outfit:"黑色棉內衣",outfitPrompt:"black cotton lingerie",scene:"水岸步道",scenePrompt:"a riverside boardwalk, natural light, eye-level"};
-      delete messy.limbs;
-      messyPose=messy;
-      data.poses.push(messy);
-      await route.fulfill({response,json:data});
-    },{times:1});
-    let savedMessy=null;
-    await page.route(/\/api\/poses\/messy-summary-pose(\?.*)?$/,async route=>{
-      if(route.request().method()==="PUT"){
-        savedMessy=route.request().postDataJSON();
-        return route.fulfill({status:200,json:{...savedMessy,id:"messy-summary-pose"}});
-      }
-      await route.fulfill({status:200,json:messyPose});
-    });
-    await page.reload();
-    await page.locator(".tile:has-text('摘要動作')").click();
+    // Use a real row in the disposable test DB, so this also tests PUT validation.
+    await go("http://127.0.0.1:"+port+"/");
+    const fixture=await storedPose();
+    const libraryUrl="http://127.0.0.1:"+port+"/api/library";
+    const readFixture=async()=>(await (await page.request.get(libraryUrl)).json()).poses.find(p=>p.id===fixture.id);
+    const openFixture=async name=>{
+      await page.reload({waitUntil:"networkidle"});
+      await page.locator(".tile").filter({hasText:name}).first().click();
+    };
+    const seedFixture=async fields=>{
+      const res=await page.request.put("http://127.0.0.1:"+port+"/api/poses/"+fixture.id,{
+        headers:{"X-Posefolio":"1"},data:{...fixture,...fields,limbs:undefined}
+      });
+      assert.ok(res.ok(),await res.text());
+      await openFixture(fields.name);
+    };
+    for(const category of ["半身","特寫"]){
+      const name=category==="半身"?"半身＋上身前俯":"特寫＋直視鏡頭";
+      const original={description:"服裝與場景　單人，年輕成年女性；綠洋裝；公園",
+        prompt:"Clothing and setting: single, young adult female; a green dress; outdoor park"};
+      await seedFixture({...original,name,category,tags:["直視鏡頭","微笑"]});
+      await editorPose();await click("#limbs > summary");
+      for(const side of ["left","right","both"])assert.ok(await page.isDisabled("#limb-legs-"+side));
+      await page.selectOption("#limb-hands-right",{label:"比 V"});
+      await page.selectOption("#limb-hands-left",{label:"托腮"});
+      const edited=await editorFields();
+      assert.match(edited.description,/用左手托住下巴。右手在臉旁比出勝利手勢。/);
+      assert.match(edited.prompt,/Resting her chin on her left palm\. Making a peace sign with her right hand near her face\./);
+      assert.doesNotMatch(edited.prompt,/clothing|green dress|park/i);
+      if(category==="半身")assert.match(edited.prompt,/leaning slightly forward/i);
+      await click("#save");await page.waitForFunction(()=>!document.querySelector("#editor").open);
+      const updated=await readFixture();
+      assert.equal(updated.prompt,edited.prompt);
+      assert.deepEqual(updated.limbs.original,original);
+      assert.deepEqual(updated.limbs.hands,{left:"chin-palm",right:"peace"});
+      assert.deepEqual(updated.limbs.legs,{left:null,right:null});
+      await openFixture(name);
+      assert.equal(await page.innerText("#photoFrame option:first-child"),"自動 · 半身");
+      assert.match(await currentPrompt(),/her open left palm, elbow pointing down, while her right hand holds only the index and middle fingers/);
+      await page.selectOption("#photoFrame","full-body shot");
+      assert.match(await currentPrompt(),/her open left palm, elbow pointing down, while her right hand holds only the index and middle fingers.*elbow angled outward/);
+      await editorPose();await click("#limbs > summary");
+      assert.equal(await page.inputValue("#limb-hands-right"),"peace");
+      assert.equal(await page.inputValue("#limb-hands-left"),"chin-palm");
+      await click("#limbRestore");assert.deepEqual(await editorFields(),original);
+      await click("#save");await page.waitForFunction(()=>!document.querySelector("#editor").open);
+      const restored=await readFixture();
+      assert.equal(restored.limbs,undefined);
+      assert.equal(restored.prompt,original.prompt);
+    }
+    // Previously saved left-V / right-chin captions also get one coordinated gesture.
+    const beachMotion="Standing upright, torso straight, head slightly tilted, looking directly at the camera, with a gentle smile. Making a peace sign with her left hand near her face. Resting her chin on her right palm.";
+    await seedFixture({name:"海邊比 V 托腮",category:"站姿",tags:["歪頭"],prompt:beachMotion,
+      description:"頭微歪，左手比 V，右手托腮。",scenePrompt:"beach, ocean, sky, natural light, front view"});
+    await page.check("#usePoseScene");
+    await page.selectOption("#photoFrame","auto");
+    assert.equal(await page.innerText("#photoFrame option:first-child"),"自動 · 全身");
+    const beachAuto=await byMode("turbo");
+    assert.match(beachAuto,/full-body shot.*head to feet.*both bent arms.*50mm/);
+    assert.match(await page.innerText("#frameHint"),/比 V 的手肘朝外.*托腮的手肘朝下/);
+    const checkFrontHands=text=>{
+      assert.equal(text.match(/index and middle fingers/g)?.length,1,text);
+      assert.match(text,/open palm on the left side of the frame.*hand on the right side of the frame holds only the index and middle fingers up and apart/);
+      assert.doesNotMatch(text,/peace sign|V sign|forearms apart|resting her chin|space around the hands/i);
+    };
+    await page.evaluate(()=>Object.defineProperty(navigator,"clipboard",{value:{
+      writeText:async text=>{window.copiedText=text}
+    }}));
+    await page.selectOption("#photoFrame","half-body shot");
+    for(const mode of ["natural","compact","multi","turbo"]){
+      const text=await byMode(mode);
+      checkFrontHands(text);
+      assert.match(text,/elbows in frame below shoulder level/);
+      assert.match(text,/elbow pointing down/);
+      assert.doesNotMatch(text,/full-body|long legs|170cm/i);
+      assert.ok(await page.isVisible("#handSteps"));
+    }
+    const waist=await currentPrompt();
+    assert.match(waist,/waist-up portrait.*85mm/);
+    await click("#copyPositive");
+    assert.equal(await page.evaluate(()=>window.copiedText),waist);
+    await click("#advanced > summary");
+    const draftHands=waist+", gentle sea breeze";
+    await page.fill("#prompt",draftHands);
+    await click("#handSteps > summary");
+    await click("#copyHandBase");
+    const firstPass=await page.evaluate(()=>window.copiedText);
+    assert.equal(firstPass,draftHands.replace("holds only the index and middle fingers up and apart beside her temple, remaining fingers curled","forms a loose fist beside her temple"));
+    assert.match(firstPass,/open palm on the left side.*hand on the right side of the frame forms a loose fist/);
+    await click("#copyHandEdit");
+    const secondPass=await page.evaluate(()=>window.copiedText);
+    assert.match(secondPass,/only the masked fist.*index and middle fingers.*outside the mask/);
+    assert.doesNotMatch(secondPass,/beach|portrait/);
+    assert.equal(await currentPrompt(),draftHands);
+    await page.fill("#prompt","A custom hand pose.");
+    assert.equal(await page.isVisible("#handSteps"),false);
+    await page.fill("#prompt",waist);
+    await page.check("#legacyPrompt");
+    assert.equal(await page.isVisible("#handSteps"),false);
+    await page.uncheck("#legacyPrompt");
+    assert.equal(await page.isVisible("#handSteps"),true);
+    await page.selectOption("#photoFrame","close-up portrait");
+    assert.match(await page.innerText("#frameHint"),/手腕.*半身/);
+    for(const mode of ["turbo","natural","compact","multi"]){
+      const text=await byMode(mode);
+      checkFrontHands(text);
+      assert.doesNotMatch(text,/elbow/);
+      assert.match(text,/beach, ocean, sky/);
+      assert.match(text,/close-up/i);
+      assert.match(text,/wrists/);
+      assert.doesNotMatch(text,/near her face|resting her chin|waist-up|long legs|170cm/i);
+    }
+    const closeHands=await byMode("turbo");
+    await click("#copyPositive");
+    assert.equal(await page.evaluate(()=>window.copiedText),closeHands);
+    await page.selectOption("#photoFrame","full-body shot");
+    assert.equal(await currentPrompt(),beachAuto);
+    for(const mode of ["natural","compact","multi","turbo"]){
+      const text=await byMode(mode);
+      checkFrontHands(text);
+      assert.match(text,/elbow pointing down.*elbow angled outward/);
+      assert.doesNotMatch(text,/waist-up|close-up/i);
+      assert.match(text,/beach, ocean, sky/);
+      assert.match(text,/head to feet.*both bent arms/);
+      await click("#copyPositive");
+      assert.equal(await page.evaluate(()=>window.copiedText),text);
+    }
+    await checkCopy();
+    await editorPose();
+    await click("#copyPose");
+    assert.match(await page.evaluate(()=>window.copiedText),/open right palm.*her left hand holds only the index and middle fingers/);
+    assert.equal((await editorFields()).prompt,beachMotion);
+    assert.equal((await readFixture()).prompt,beachMotion);
+    await click("#cancel");
+    // A comma-joined summary pasted in front of motion must not add a second woman.
+    await seedFixture({name:"摘要動作",category:"站姿",tags:["直視鏡頭","微笑"],
+      prompt:"Single, young adult woman, 24 years old, Japanese, pale, translucent, long dark brown curled hair, light makeup, black cotton underwear, on a beach, natural light, eye level, cool tone. Standing upright, sweeping her hair behind her right ear.",
+      description:"單人，年輕成年女性，24歲，日本人，白皙透光，深棕色捲髮長髮，淡妝，黑色棉內衣，戶外海灘，自然光，平視，冷調.站直，用右手把耳邊的頭髮撥到耳後。",
+      outfit:"黑色棉內衣",outfitPrompt:"black cotton lingerie",scene:"水岸步道",scenePrompt:"a riverside boardwalk, natural light, eye-level"});
     await page.waitForSelector("#motionNotice:visible");
+    assert.equal(await page.isVisible("#handSteps"),false);
     assert.match(await page.innerText("#motionNotice"),/已略過/);
     for(const mode of ["turbo","natural","multi","compact"]){
       await page.selectOption("#promptMode",mode);
@@ -1268,10 +1382,11 @@ const py=spawn(process.env.PYTHON||"python",["tests/test_server.py"],{stdio:["ig
     await shot("editor-clean-pose");
     await click("#save");
     await wait("#toast:has-text('已更新姿勢')");
-    assert.ok(savedMessy);
+    const savedMessy=await readFixture();
     assert.equal(savedMessy.prompt,"Standing upright, sweeping her hair behind her right ear.");
     assert.equal(savedMessy.description,"站直，用右手把耳邊的頭髮撥到耳後。");
     assert.equal(savedMessy.outfitPrompt,"black cotton lingerie");
+    assert.equal(errors.length,0);
     console.log("Playwright checks passed");
   } finally { if(browser)await browser.close();py.kill() }
 })().catch(e=>{console.error(e);process.exitCode=1});

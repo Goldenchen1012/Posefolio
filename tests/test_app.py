@@ -577,6 +577,36 @@ class Posefolio(unittest.TestCase):
         salvaged = app.safe_limbs({"hands": {"left": "gone", "right": "chin-palm"}, "legs": {}, "original": base})
         self.assertEqual(salvaged["hands"], {"left": None, "right": "chin-palm"})
 
+    def test_save_hands_from_open_legacy_editor(self):
+        # Older tabs sent a blank undo prompt for a summary-only caption.
+        def read_pose():
+            return self.client.get("/api/library").json["poses"][0]
+
+        pose = read_pose()
+        url = "/api/poses/" + pose["id"]
+        caption = {"description": "服裝與場景　綠洋裝；公園", "prompt": "Clothing and setting: green dress; park"}
+        try:
+            for category in ("半身", "特寫"):
+                old = {**pose, **caption, "category": category}
+                self.assertEqual(self.client.put(url, json=old, headers=HEADERS).status_code, 200)
+                limbs = {"hands": {"right": "peace", "left": "chin-palm"},
+                         "legs": {"left": None, "right": None}, "original": {"description": "", "prompt": ""}}
+                edited = {**old, "description": "用左手托住下巴。右手在臉旁比出勝利手勢。",
+                          "prompt": "Resting her chin on her left palm. Making a peace sign with her right hand near her face.",
+                          "limbs": limbs}
+                for _ in range(2):
+                    response = self.client.put(url, json=edited, headers=HEADERS)
+                    self.assertEqual(response.status_code, 200, response.json)
+                    saved = read_pose()
+                    self.assertEqual(saved["limbs"]["original"], caption)
+                    self.assertEqual(saved["limbs"]["hands"], limbs["hands"])
+                    self.assertEqual(saved["prompt"], edited["prompt"])
+                limbs["legs"]["left"] = "knee-bend"
+                self.assertEqual(self.client.put(url, json=edited, headers=HEADERS).status_code, 400)
+                self.assertEqual(read_pose(), saved)
+        finally:
+            self.client.put(url, json=pose, headers=HEADERS)
+
     def test_backup_rollback(self):
         response = self.client.get("/api/backup")
         old = self.client.get("/api/library").json["poses"]

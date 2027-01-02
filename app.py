@@ -533,6 +533,17 @@ def create():
 @app.put("/api/poses/<ident>")
 def update(ident):
     data = request.get_json()
+    # An editor opened before the fix may have stripped the whole caption
+    # from its undo snapshot. Recover only the missing text from this pose.
+    limbs = data.get("limbs") if isinstance(data, dict) else None
+    original = limbs.get("original") if isinstance(limbs, dict) else None
+    if isinstance(original, dict) and original.get("prompt") == "":
+        saved = json.loads(lookup(ident, "fields")[0])
+        prior = safe_limbs(saved.get("limbs"))
+        source = prior["original"] if prior else saved
+        for key in ("description", "prompt"):
+            if original.get(key) == "":
+                original[key] = source[key]
     fields = clean(data)
     points = None
     if data.get("refreshPoints") is True:

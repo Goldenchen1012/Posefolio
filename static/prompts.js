@@ -73,6 +73,10 @@ export function poseMotion(pose){
   if(action)return action;
   const description=motionOnly(pose.description);
   if(description)return description;
+  return motionFromCues(pose).prompt;
+}
+
+export function motionFromCues(pose){
   // Missing movement in both languages. Use only cues explicitly present in
   // the title or tags. A crop such as 半身 cannot tell us whether she stands.
   const cues=[pose.name,...(pose.tags||[])].join(" ");
@@ -80,12 +84,17 @@ export function poseMotion(pose){
     [/跪姿/,"kneeling"],[/坐姿/,"seated"],[/蹲姿/,"squatting"],[/站姿/,"standing"],
     [/側躺|側臥/,"lying on one side"],[/俯臥/,"lying face down"],[/仰躺|仰臥/,"lying on her back"],
     [/斜倚|斜靠|側倚/,"leaning slightly to one side"],[/倚牆|靠牆/,"leaning against a wall"],
-    [/前俯|前傾|俯身/,"leaning slightly forward"],[/歪頭/,"tilting her head slightly"],
+    [/(?:上身|身體)?(?:前俯|前傾)|俯身/,"leaning slightly forward"],[/歪頭/,"tilting her head slightly"],
     [/雙手靠攏|雙手併攏/,"holding both hands together"],
     [/直視鏡頭|看鏡頭/,"looking directly at the camera"],[/微笑/,"smiling softly"],
     [/平靜/,"keeping a calm expression"]
   ];
-  return join(moves.filter(([pattern])=>pattern.test(cues)).map(([,phrase])=>phrase));
+  const zh=[],en=[];
+  for(const [pattern,phrase] of moves){
+    const match=cues.match(pattern);
+    if(match){zh.push(match[0]);en.push(phrase)}
+  }
+  return {description:zh.length?zh.join("，")+"。":"",prompt:join(en)};
 }
 
 // Seed poses use imperatives, while recognized poses often mix actions and
@@ -144,6 +153,55 @@ export const singleNegatives=[
   "diptych","picture in picture","inset portrait","multiple views","multiple angles","overlapping portraits"
 ];
 
+// Older library rows already have these two gestures saved as separate
+// sentences. Join only the generated pair. Leave other directions and any
+// custom wording between the two movements alone.
+function pairedFaceGesture(text=""){
+  const sign=/\bmaking a peace sign with her (left|right) hand near her face\b/i.exec(text);
+  const chin=/\bresting her chin on her (left|right) palm\b/i.exec(text);
+  if(!sign||!chin)return null;
+  const hand=sign[1].toLowerCase(),palm=chin[1].toLowerCase();
+  if(hand===palm)return null;
+  const [first,last]=sign.index<chin.index?[sign,chin]:[chin,sign];
+  const before=text.slice(0,first.index),after=text.slice(last.index+last[0].length);
+  if(!/(?:^|[.,;])\s*$/.test(before)||!/^\s*(?:[.,;]|$)/.test(after))return null;
+  if(!/^[.,;]\s*(?:and\s+)?$/i.test(text.slice(first.index+first[0].length,last.index)))return null;
+  return {before,after,hand,palm};
+}
+
+// Describe the fingers of one specific hand, without a named pose that can
+// also suggest a symmetrical gesture. Keep the optional first pass identical
+// to the final prompt except for the fingers of this hand.
+const raisedFingers="holds only the index and middle fingers up and apart beside her temple, remaining fingers curled";
+export function handBasePrompt(text){
+  const start=text.indexOf(raisedFingers);
+  if(start<0||start!==text.lastIndexOf(raisedFingers))return "";
+  return text.replace(raisedFingers,"forms a loose fist beside her temple");
+}
+
+function gestureMotion({before,after,hand,palm},frame,front=false){
+  // Only use image coordinates for an explicit, non-mirrored front view.
+  // The subject's left is then on the right side of the image.
+  const support=front?"the open palm on the "+hand+" side of the frame":"her open "+palm+" palm";
+  const raised=front?"the hand on the "+palm+" side of the frame":"her "+hand+" hand";
+  const down=frame===handCloseUp?"":", elbow pointing down,";
+  const out=frame===handFullBody?", elbow angled outward":"";
+  return before+"She cups her chin with "+support+down+" while "+raised+" "+raisedFingers+out+after;
+}
+
+function isFrontView({original,setting,camera,extra},motion){
+  if(original)return false;
+  const view=join([setting,camera?.angle]);
+  return /\bfront(?:al)?[- ]view\b|正面視角|正面拍攝/i.test(view)&&
+    !/\b(?:mirrored|mirror|reflection|(?:rear|back|side|three-quarter)[- ]view|facing away|looking back|over (?:her |the )?shoulder)\b|鏡像|鏡面|背對|側面/i.test(join([view,motion,extra]));
+}
+
+// Standalone copies have no camera settings. Keep the subject's own sides.
+export function motionForCopy(text){
+  const pair=pairedFaceGesture(text);
+  return pair?gestureMotion(pair,handFullBody):text;
+}
+
 // A single framing choice drives the preview, the suggested lens and all
 // prompt formats. Never infer a second crop from a title such as "站姿＋特寫".
 const frames={
@@ -191,14 +249,41 @@ const frames={
     direction:"Leave enough space for the entire gesture and its points of support."
   }
 };
-export function resolveFrame(pose,choice="auto"){
+const handCloseUp={
+  ...frames["close-up portrait"],handPortrait:true,
+  hint:"特寫保留雙手和手腕，略過身材描述。想讓手肘入鏡，請選「半身」。",
+  detail:"entire head, shoulders, both wrists and fingertips visible, eyes in sharp focus",
+  tags:"loose close-up portrait, entire head and shoulders visible, both hands and wrists in frame, eyes in sharp focus",
+  direction:"Frame a loose close-up that includes the entire head, both shoulders, hands and wrists. Keep the eyes in sharp focus."
+};
+const handWaistUp={
+  ...frames["half-body shot"],handPortrait:true,
+  hint:"一手托腮，另一手在太陽穴旁伸開食指和中指。手肘低於肩膀，保留完整半身。",
+  detail:"entire head visible, elbows in frame below shoulder level",
+  tags:"waist-up portrait, entire head visible, elbows in frame below shoulder level",
+  direction:"Frame her from the waist up with her entire head visible and her elbows in frame below shoulder level."
+};
+const handFullBody={
+  ...frames["full-body shot"],
+  hint:"從頭到腳完整入鏡。比 V 的手肘朝外，托腮的手肘朝下。",
+  detail:"entire figure in frame from head to feet, both bent arms fully visible",
+  tags:"full-body shot, entire figure visible from head to feet, both bent arms fully in frame",
+  direction:"Show her entire figure from head to feet, keeping both bent arms fully in frame."
+};
+export function resolveFrame(pose,choice="auto",paired=!!pairedFaceGesture(pose?.prompt)){
   if(!choice)return null;
+  if(paired&&choice==="close-up portrait")return handCloseUp;
+  if(paired&&choice==="half-body shot")return handWaistUp;
+  const full=paired?handFullBody:frames["full-body shot"];
+  if(choice==="full-body shot")return full;
   if(choice!=="auto")return frames[choice];
   if(!pose)return null;
   const frame=autoFrame(pose),limbs=pose.limbs||{};
   // A chosen leg position must stay in frame; a chosen hand gesture at least
   // needs the adaptive crop when the category alone would crop the upper body.
-  if(limbs.legs?.left||limbs.legs?.right)return frames["full-body shot"];
+  if(limbs.legs?.left||limbs.legs?.right||frame===frames["full-body shot"])return full;
+  if(paired&&(frame.portrait||frame===frames.adaptive)&&
+     !/\b(?:legs?|feet|foot|knees?|ankles?)\b|腿|腳|膝|踝/i.test(pose.prompt))return handWaistUp;
   if((limbs.hands?.left||limbs.hands?.right)&&frame.portrait)return frames.adaptive;
   return frame;
 }
@@ -533,11 +618,18 @@ export function buildPrompt(options){
   const {pose,useLook,outfit,cloth,heroine}=options;
   const look=useLook?trimEnd(pose.subjectPrompt):"";
   const clothes=cloth?"":trimEnd(outfit).replace(/^wearing\s+/i,"");
-  const frame=resolveFrame(pose,options.camera?.frame);
+  const raw=poseMotion(pose);
+  if(!raw)return "";
+  const paired=pairedFaceGesture(raw);
+  const frame=resolveFrame(pose,options.camera?.frame,!!paired);
   const single=options.singleSubject===false?"":singleComposition;
-  const action=subjectMotion(poseMotion(pose));
-  if(!action)return "";
-  const hero=heroine||null;
+  const action=subjectMotion(paired?gestureMotion(paired,frame,isFrontView(options,raw)):raw);
+  let hero=heroine||null;
+  if(hero&&frame?.handPortrait){
+    // Keep full-length proportions out of a crop focused on the face and hands.
+    const figure=frame===handCloseUp?[]:hero.upperFigure||[];
+    hero={...hero,figure,body:join([...figure,hero.skin])};
+  }
   const motion=frame===frames.reclining?recliningMotion(action,options.extra):action;
   const prompt=hero?.overridesPose?stripExpression(motion):motion;
   const input={...options,pose:{...pose,prompt},look,clothes,frame,single,hero};

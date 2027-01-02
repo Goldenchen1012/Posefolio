@@ -3,7 +3,7 @@ import {studio} from "./studio.js";
 import {poseCharacterEditor} from "./pose-character.js";
 import {characterPanel} from "./characters.js";
 import {promptSync} from "./prompt-sync.js";
-import {motionOnly,poseMotion} from "./prompts.js";
+import {motionForCopy,motionOnly,poseMotion} from "./prompts.js";
 import {applyLimbs,emptyLimbs,isSet,normalizeLimbs,optionAllowed,optionOf,searchText} from "./limbs.js";
 
 let poses=[],categories=[],kind="",favorites=false,limit=64,chosen=null,limbCatalog=null;
@@ -265,14 +265,15 @@ function syncLimbSelects(){
   const st=limb.state,editable=!!activeDraft?.fields;
   for(const key of limbGroups){
     const row=st?.[key]||{};
+    const disabled=!editable||!!limbCatalog[key]?.hideCats?.includes(limbCategory());
     const opt=optionOf(limbCatalog[key],row.left);
     const both=!!row.left&&row.left===row.right&&!!opt?.sides.includes("both");
     for(const side of ["left","right"]){
       const select=limbSelect(key,side);
-      select.value=row[side]||"";select.disabled=!editable||both;
+      select.value=row[side]||"";select.disabled=disabled||both;
     }
     const all=limbSelect(key,"both");
-    all.value=both?row.left:"";all.disabled=!editable;
+    all.value=both?row.left:"";all.disabled=disabled;
   }
   $("limbRestore").hidden=!isSet(st);
   $("limbRestore").disabled=!editable;
@@ -298,9 +299,8 @@ function showLimbNote(text,warn=false){
 function limbBase(){
   const st=limb.state;
   if(st?.original)return st.original;
-  // Hand and leg options start from the motion only, never from a pasted summary.
   const fields=editForm.elements;
-  return {description:motionOnly(fields.description.value),prompt:motionOnly(fields.prompt.value)};
+  return {description:fields.description.value.trim(),prompt:fields.prompt.value.trim()};
 }
 function setLimbFields(zh,en){
   sync.hold("description");
@@ -312,12 +312,12 @@ function applyLimbChange(){
   if(!limbCatalog.hands)return;
   const st=limb.state,base=limbBase();
   if(!isSet(st)){
-    if(st?.original)setLimbFields(st.original.description,st.original.prompt);
     limb.state=null;
+    if(st?.original)setLimbFields(st.original.description,st.original.prompt);
     showLimbNote(st?.original?"已還原原圖動作。":"目前沿用原圖動作。");
     syncLimbSelects();return;
   }
-  const result=applyLimbs(limbCatalog,base,st);
+  const result=applyLimbs(limbCatalog,base,st,readFields());
   st.original=base;
   setLimbFields(result.description,result.prompt);
   const removed=result.removed.zh.length?"已移除 "+result.removed.zh.length+" 段原圖手腳描述":"";
@@ -330,7 +330,7 @@ function revalidateLimbs(){
   const next=normalizeLimbs(limbCatalog,limb.state,limbCategory());
   if(JSON.stringify(next)===JSON.stringify(limb.state)){syncLimbSelects();return}
   const original=limb.state.original;
-  limb.state=next&&{...next,original};
+  limb.state={...(next||emptyLimbs()),original};
   applyLimbChange();
   toast("新分類不適用部分手腳動作，已取消。");
 }
@@ -351,10 +351,8 @@ for(const key of limbGroups)for(const side of limbSides){
 $("limbRestore").onclick=()=>{
   const st=limb.state;
   if(!st)return;
-  if(st.original)setLimbFields(st.original.description,st.original.prompt);
-  limb.state=null;
-  syncLimbSelects();
-  showLimbNote("已還原原圖動作。");
+  limb.state={...emptyLimbs(),original:st.original};
+  applyLimbChange();
 };
 // Re-analysis replaces the text, so the chosen hand and leg options are
 // applied again on the new draft, which becomes the new "original" text.
@@ -364,7 +362,7 @@ function reapplyLimbs(draft){
   const limbs=normalizeLimbs(limbCatalog,limb.state,draft.category);
   if(!limbs)return {...draft,note:(draft.note||"")+" 新分類不適用已選的手部或腿部動作，已取消。"};
   const base={description:draft.description||"",prompt:draft.prompt};
-  const result=applyLimbs(limbCatalog,base,limbs);
+  const result=applyLimbs(limbCatalog,base,limbs,draft);
   const dropped=before!==searchText(limbCatalog,limbs)?" 部分手腳動作不適用新分類，已取消。":"";
   return {...draft,description:result.description,prompt:result.prompt,
     limbs:{...limbs,original:base},note:(draft.note||"")+dropped};
@@ -485,7 +483,7 @@ function showVisualChoices(item){
       item.pick=check.checked?{index,before}:null;
       for(const node of box.querySelectorAll("input"))if(node!==check)node.checked=false;
       name.value=next.name;category.value=next.category;
-      editForm.oninput();refreshNames();
+      editForm.oninput();refreshNames();revalidateLimbs();
       if(!existing)batchView(false);
     };
     box.append(line);
@@ -526,11 +524,7 @@ function refreshCleanPose(){
 $("cleanPose").onclick=()=>{
   const fields=editForm.elements,zh=motionOnly(fields.description.value),en=motionOnly(fields.prompt.value);
   if(!zh||!en)return toast("動作欄只有外貌、服裝或場景摘要，沒有動作。請手動補上動作。");
-  if(limb.state){
-    const original=limb.state.original||{description:fields.description.value,prompt:fields.prompt.value};
-    limb.state.original={description:motionOnly(original.description),prompt:motionOnly(original.prompt)};
-    applyLimbChange();
-  }else setLimbFields(zh,en);
+  setLimbFields(zh,en);
   refreshCleanPose();
   toast("已清理動作欄中的外貌、服裝或場景摘要");
 };
@@ -626,7 +620,7 @@ $("useZh").onclick=()=>{
 $("copyPose").onclick=()=>{
   const text=motionOnly(editForm.elements.prompt.value);
   if(!text)return toast("請先填寫人物動作。");
-  copy(text);
+  copy(motionForCopy(text));
 };
 $("append").onclick=()=>$("batchFile").click();
 fileInput("batchFile",async files=>{
@@ -688,6 +682,9 @@ $("save").onclick=async()=>{
   let cleaned=false;
   for(const [i,fields] of drafts.entries()){
     if(!fields)continue;
+    // Explicit undo may return a legacy caption with only an appearance summary.
+    const undo=existing?.limbs?.original;
+    if(!fields.limbs&&undo&&fields.prompt===undo.prompt&&fields.description===undo.description)continue;
     const zh=fields.description?.trim()?motionOnly(fields.description):fields.description,
       en=fields.prompt?.trim()?motionOnly(fields.prompt):fields.prompt;
     if(zh===fields.description?.trim()&&en===fields.prompt?.trim())continue;
@@ -699,7 +696,6 @@ $("save").onclick=async()=>{
     fields.description=zh;fields.prompt=en;cleaned=true;
     const draft=existing||queue[i];
     if(draft===activeDraft)setLimbFields(zh,en);
-    if(draft===activeDraft&&limb.state)limb.state.original={description:zh,prompt:en};
   }
   if(cleaned)refreshCleanPose();
   if(existing&&!editForm.reportValidity())return;
@@ -778,7 +774,7 @@ fileInput("restoreFile",async ([f])=>{
   finally{$("restore").disabled=false}
 });
 $("legacy").onclick=()=>{
-  const pose=results().map(p=>({label:p.name+" · "+p.id.slice(0,6),prompt:poseMotion(p)}));
+  const pose=results().map(p=>({label:p.name+" · "+p.id.slice(0,6),prompt:motionForCopy(poseMotion(p))}));
   if(pose.some(p=>!p.prompt))return toast("部分姿勢缺少動作描述，請先核對再匯出。");
   saveBlob(new Blob([JSON.stringify({pose},null,2)],{type:"application/json"}),"Posefolio-V0.5.json");
 };

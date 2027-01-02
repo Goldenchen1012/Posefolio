@@ -25,13 +25,15 @@ export function heroineBlocks(settings, catalog, scope="all"){
   const colorWord = color.custom ? color.custom.replace(/\s+hair$/i,"") : color.option.adj;
   const hairPhrase = hair.custom ? join([colorWord+" hair", hair.custom]) : `${colorWord} ${hair.option.style}`;
   const expression = tagOf(group("expression"), settings);
-  const figure = full ? ["height", "waist", "hips", "bust", "muscle"].map(k=>tagOf(group(k), settings)).filter(Boolean) : [];
+  const figureTags = keys=>full ? keys.map(k=>tagOf(group(k),settings)).filter(Boolean) : [];
+  const figure = figureTags(["height","waist","hips","bust","muscle"]);
+  const upperFigure = figureTags(["waist","bust","muscle"]);
   const skin = full ? tagOf(group("skin"), settings) : "";
   const priv = ["nipple", "pubic", "genital", "wetness"].map(k=>tagOf(group(k), settings)).filter(Boolean);
   const blocks = {
     scope, who, ageWord:age.option?.age ? `${age.option.age}-year-old` : "",
     identity, hair:hairPhrase, makeup:tagOf(group("makeup"), settings), expression,
-    overridesPose:!!expression, figure, skin, priv
+    overridesPose:!!expression, figure, upperFigure, skin, priv
   };
   blocks.body = join([...figure, skin]);
   blocks.line = join([blocks.hair, blocks.makeup, ...figure, skin]);

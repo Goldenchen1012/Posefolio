@@ -125,6 +125,13 @@
           <option value="reclining">躺姿全身</option>
         </select>
         <small id="frameHint" aria-live="polite"></small>
+        <details id="handSteps" hidden>
+          <summary>多出一隻手？分兩步生成<i data-i="down" class="right"></i></summary>
+          <small>先用第一段生成一手托腮、另一手在臉旁輕握拳的照片。確認只有兩隻手再繼續。</small>
+          <button type="button" id="copyHandBase" class="link"><i data-i="copy"></i>1　複製底圖正向提示詞</button>
+          <small>在支援局部重繪的工具中，只框選拳頭和指尖上方的空間，避開臉、手腕和托腮的手。</small>
+          <button type="button" id="copyHandEdit" class="link"><i data-i="copy"></i>2　複製手指重繪提示詞</button>
+        </details>
       </div>
       <details id="advanced">
         <summary><i data-i="tune"></i>提示詞與進階設定<i data-i="down" class="right"></i></summary>
@@ -181,7 +188,7 @@
           <div class="line"><label for="negativePrompt" class="field">負向提示詞</label>
             <button id="copyNegative" class="link right"><i data-i="copy"></i>複製負向</button>
           </div>
-          <textarea id="negativePrompt" rows="3" spellcheck="false">minor, child, teen, underage, childlike body, lowres, blurry, jpeg artifacts, bad anatomy, deformed body, extra limbs, extra fingers, missing fingers, fused fingers, malformed hands, asymmetric eyes, distorted face, disproportionate body, long neck, watermark, text, logo, signature, cropped head, cartoon, anime, 3d render, plastic skin, airbrushed skin, exposed genitals, low resolution, unnatural anatomy, duplicate people</textarea>
+          <textarea id="negativePrompt" rows="3" spellcheck="false">minor, child, teen, underage, childlike body, lowres, blurry, jpeg artifacts, bad anatomy, deformed body, extra limbs, extra arms, extra hands, detached hands, fused hands, extra fingers, missing fingers, fused fingers, malformed hands, asymmetric eyes, distorted face, disproportionate body, long neck, watermark, text, logo, signature, cropped head, cartoon, anime, 3d render, plastic skin, airbrushed skin, exposed genitals, low resolution, unnatural anatomy, duplicate people</textarea>
           <small>有獨立的負向欄位時才貼入這段。直接生成與素材包只使用正向提示詞。</small>
         </div>
       </details>
@@ -266,7 +273,7 @@
           </div>
         </div>
         <div class="limbGroup" data-group="legs" id="limbLegs">
-          <strong>腿部</strong><small class="limbHint" id="limbLegsHint" hidden>半身或特寫拍不到腿部，已停用。</small>
+          <strong>腿部</strong><small class="limbHint" id="limbLegsHint" hidden>半身與特寫只停用腿部，手部動作仍可儲存。</small>
           <div class="limbRow">
             <label class="field">左腿<select id="limb-legs-left"></select></label>
             <label class="field">右腿<select id="limb-legs-right"></select></label>

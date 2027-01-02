@@ -154,7 +154,11 @@ details[open]>summary svg:last-child{transform:rotate(180deg)}
 #composition:has(:checked){background:var(--soft);color:var(--green)}
 #composition .check{margin:0;font-weight:550;gap:6px}
 #photoFrame{padding:5px;font-size:13px;min-height:34px}
-#frameHint{grid-column:1/-1;line-height:1.55}
+#frameHint,#handSteps{grid-column:1/-1;line-height:1.55}
+#handSteps{margin:2px 0 0;border-color:var(--line);padding:3px 0 0}
+#handSteps summary{font-weight:550;color:var(--green)}
+#handSteps small{display:block;margin-top:5px}
+#handSteps button{margin:3px 0 5px;gap:6px;min-height:32px}
 @media(max-width:360px){#composition{grid-template-columns:minmax(0,1fr);gap:7px}}
 #promptMode:disabled,.photoGrid select:disabled{background:#f4f6f3;color:var(--sub);cursor:default;opacity:1}
 #photoSettings{padding:7px 12px;margin-bottom:0;border:1px solid #e2eae1;background:#f8faf7;border-radius:9px}

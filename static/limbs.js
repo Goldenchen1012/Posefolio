@@ -1,3 +1,5 @@
+import {motionOnly,motionFromCues} from "./prompts.js";
+
 // Hand and leg overrides. The pose keeps its Chinese description and English
 // motion as the single source of prompts: applying an option removes the old
 // clauses for that body part and appends one sentence for the chosen option.
@@ -96,7 +98,10 @@ function additions(catalog,limbs,key,lang){
   }).filter(Boolean);
 }
 // Returns the rewritten description and prompt for the stored selections.
-export function applyLimbs(catalog,base,limbs){
+export function applyLimbs(catalog,original,limbs,pose={}){
+  // Keep the undo snapshot intact. Old captions can be entirely metadata.
+  let base={description:motionOnly(original.description),prompt:motionOnly(original.prompt)};
+  if(!base.description&&!base.prompt)base=motionFromCues(pose);
   const changed={hands:[],legs:[]};
   for(const key of GROUPS){
     for(const {side} of selections(limbs,key)){
